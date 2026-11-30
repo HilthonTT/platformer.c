@@ -498,7 +498,7 @@ static void draw_player(const Assets *assets, const Game *game, int skin,
   float h = (float)PLAYER_HEIGHT;
   bool flip = p->facing < 0;
 
-  if (game->status == GAME_DEAD) {
+  if (game->status == GAME_DEAD || game->status == GAME_OVER) {
     float size = (float)assets_tile_size(SHEET_CHARACTERS);
     Rectangle src = {(float)(base % 9) * size, (float)(base / 9) * size, size,
                      -size};

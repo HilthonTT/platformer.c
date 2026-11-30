@@ -326,6 +326,7 @@ static void draw_levels(App *app) {
 enum {
   SETTING_VOLUME,
   SETTING_SKIN,
+  SETTING_LIVES,
   SETTING_FULLSCREEN,
   SETTING_TIMER,
   SETTING_SHAKE,
@@ -334,7 +335,8 @@ enum {
 };
 
 static const char *const SETTING_NAMES[SETTING_COUNT] = {
-    "Volume", "Character", "Fullscreen", "Show timer", "Screen shake", "Back",
+    "Volume",     "Character",    "Lives", "Fullscreen",
+    "Show timer", "Screen shake", "Back",
 };
 
 static const char *const SKIN_NAMES[SETTINGS_SKIN_COUNT] = {
@@ -342,7 +344,7 @@ static const char *const SKIN_NAMES[SETTINGS_SKIN_COUNT] = {
 };
 
 static const float ROW_WIDTH = 560.0f;
-static const float ROW_SPACING = 70.0f;
+static const float ROW_SPACING = 64.0f;
 
 static Rectangle setting_row(const App *app, int i) {
   float y = 140 + (float)i * ROW_SPACING + (i == SETTING_BACK ? 16 : 0);
@@ -369,6 +371,9 @@ static void change_setting(App *app, int item, int step) {
   }
   case SETTING_SKIN:
     s->skin = (s->skin + dir + SETTINGS_SKIN_COUNT) % SETTINGS_SKIN_COUNT;
+    break;
+  case SETTING_LIVES:
+    s->lives = !s->lives;
     break;
   case SETTING_FULLSCREEN:
     s->fullscreen = !s->fullscreen;
@@ -487,6 +492,12 @@ static void draw_setting_value(App *app, int i, Rectangle r, bool selected) {
     ui_icon(a, UI_ARROW_RIGHT, right - 22, mid - 10, 1);
     break;
   }
+  case SETTING_LIVES:
+    snprintf(text, sizeof(text), "%s", s->lives ? "3 per level" : "Unlimited");
+    ui_text(text, right - 40 - (float)ui_text_width(text, 20), mid - 10, 20,
+            ink);
+    ui_icon(a, s->lives ? UI_CHECK : UI_CROSS, right - 30, mid - 15, 2);
+    break;
   case SETTING_FULLSCREEN:
   case SETTING_TIMER:
   case SETTING_SHAKE: {

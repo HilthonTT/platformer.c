@@ -32,6 +32,7 @@ typedef enum {
   OVERLAY_NONE,
   OVERLAY_PAUSE,
   OVERLAY_COMPLETE,
+  OVERLAY_GAME_OVER,
 } Overlay;
 
 typedef struct {

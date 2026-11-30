@@ -11,6 +11,7 @@ Settings settings_default(void) {
       .fullscreen = false,
       .show_timer = true,
       .screen_shake = true,
+      .lives = false,
   };
 }
 
@@ -50,6 +51,8 @@ static void apply(Settings *s, const char *key, const char *value) {
     parse_bool(value, &s->show_timer);
   } else if (strcmp(key, "screen_shake") == 0) {
     parse_bool(value, &s->screen_shake);
+  } else if (strcmp(key, "lives") == 0) {
+    parse_bool(value, &s->lives);
   }
 }
 
@@ -87,10 +90,12 @@ bool settings_format(const Settings *settings, char *out, int size) {
                      "skin = %d\n"
                      "fullscreen = %s\n"
                      "show_timer = %s\n"
-                     "screen_shake = %s\n",
+                     "screen_shake = %s\n"
+                     "lives = %s\n",
                      settings->volume, settings->skin,
                      settings->fullscreen ? "true" : "false",
                      settings->show_timer ? "true" : "false",
-                     settings->screen_shake ? "true" : "false");
+                     settings->screen_shake ? "true" : "false",
+                     settings->lives ? "true" : "false");
   return len >= 0 && len < size;
 }

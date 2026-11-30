@@ -373,6 +373,46 @@ static void test_heart_heals_only_when_hurt(void) {
   EXPECT_EQ(game.player.hp, 2);
 }
 
+static void test_lives_run_out(void) {
+  load("---\n"
+       "P    D\n"
+       "#  ###\n");
+  game_set_lives(&game, 2);
+  int respawn = (int)(GAME_RESPAWN_DELAY / GAME_DT) + 5;
+
+  run(RIGHT, 20);
+  run(NONE, 200);
+  EXPECT_EQ(game.lives, 1);
+  run(NONE, respawn);
+  EXPECT_EQ(game.status, GAME_PLAYING);
+
+  run(RIGHT, 20);
+  run(NONE, 200);
+  EXPECT_EQ(game.lives, 0);
+  run(NONE, respawn);
+  EXPECT_EQ(game.status, GAME_OVER);
+  EXPECT(saw(EVENT_GAME_OVER));
+  EXPECT_EQ(game.deaths, 2);
+
+  /* Nothing brings the player back. */
+  run(NONE, respawn);
+  EXPECT_EQ(game.status, GAME_OVER);
+}
+
+static void test_unlimited_lives_by_default(void) {
+  load("---\n"
+       "P    D\n"
+       "#  ###\n");
+  EXPECT_EQ(game.lives, -1);
+  for (int i = 0; i < 3; i++) {
+    run(RIGHT, 20);
+    run(NONE, 200 + (int)(GAME_RESPAWN_DELAY / GAME_DT));
+  }
+  EXPECT_EQ(game.deaths, 3);
+  EXPECT_EQ(game.status, GAME_PLAYING);
+  EXPECT(!saw(EVENT_GAME_OVER));
+}
+
 int main(void) {
   RUN_TEST(test_falls_and_lands);
   RUN_TEST(test_walks_until_a_wall);
@@ -396,6 +436,8 @@ int main(void) {
   RUN_TEST(test_moving_platform_carries);
   RUN_TEST(test_water_slows_falling);
   RUN_TEST(test_heart_heals_only_when_hurt);
+  RUN_TEST(test_lives_run_out);
+  RUN_TEST(test_unlimited_lives_by_default);
 
   return TEST_REPORT();
 }

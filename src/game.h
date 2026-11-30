@@ -107,6 +107,8 @@ typedef enum {
   GAME_PLAYING,
   GAME_DEAD,
   GAME_WON,
+  /* Out of lives: the level has to be started again. */
+  GAME_OVER,
 } GameStatus;
 
 typedef enum {
@@ -127,6 +129,7 @@ typedef enum {
   EVENT_CHECKPOINT,
   EVENT_SPLASH,
   EVENT_WIN,
+  EVENT_GAME_OVER,
 } EventType;
 
 typedef struct {
@@ -150,6 +153,8 @@ typedef struct {
   int keys;
   unsigned gems;
   int deaths;
+  /* Lives left, or -1 for unlimited (the default). */
+  int lives;
   float respawn_x;
   float respawn_y;
   /* Events from the latest step only. */
@@ -158,6 +163,10 @@ typedef struct {
 } Game;
 
 void game_init(Game *game, const Level *level);
+
+/* Gives the player lives lives for the level; when the last is lost the
+   game ends in GAME_OVER instead of respawning. -1 means unlimited. */
+void game_set_lives(Game *game, int lives);
 
 void game_step(Game *game, const GameInput *input);
 

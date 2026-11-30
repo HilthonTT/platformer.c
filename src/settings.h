@@ -6,6 +6,8 @@
 enum {
   SETTINGS_VOLUME_MAX = 10,
   SETTINGS_SKIN_COUNT = 5,
+  /* Lives per level when lives are on. */
+  SETTINGS_LIVES = 3,
 };
 
 typedef struct {
@@ -16,6 +18,8 @@ typedef struct {
   bool show_timer;
   /* Shakes the screen on hits and stomps. */
   bool screen_shake;
+  /* SETTINGS_LIVES lives per level, then game over. */
+  bool lives;
 } Settings;
 
 Settings settings_default(void);

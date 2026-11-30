@@ -8,6 +8,7 @@ static void test_round_trip(void) {
   s.fullscreen = true;
   s.show_timer = false;
   s.screen_shake = false;
+  s.lives = true;
 
   char text[256];
   EXPECT(settings_format(&s, text, sizeof(text)));
@@ -17,6 +18,7 @@ static void test_round_trip(void) {
   EXPECT(back.fullscreen);
   EXPECT(!back.show_timer);
   EXPECT(!back.screen_shake);
+  EXPECT(back.lives);
 }
 
 static void test_bad_values_keep_defaults(void) {

@@ -199,8 +199,13 @@ void game_init(Game *game, const Level *level) {
   game->respawn_x = (float)level->start_x * T + (T - PW) / 2;
   game->respawn_y = (float)level->start_y * T + T - PH;
   game->player.facing = 1;
+  game->lives = -1;
   place_player(game);
   game->status = GAME_PLAYING;
+}
+
+void game_set_lives(Game *game, int lives) {
+  game->lives = lives;
 }
 
 /* A solid tile in the player's way. A locked block opens instead if the
@@ -331,6 +336,9 @@ static void die(Game *game, bool pop) {
   game->status = GAME_DEAD;
   game->status_time = 0;
   game->deaths++;
+  if (game->lives > 0) {
+    game->lives--;
+  }
   p->hp = 0;
   p->vx = 0;
   p->vy = pop ? -280.0f : 0.0f;
@@ -825,7 +833,11 @@ void game_step(Game *game, const GameInput *input) {
     p->vy += GRAVITY * GAME_DT;
     p->y += p->vy * GAME_DT;
     p->jump_held = input->jump;
-    if (game->status_time >= GAME_RESPAWN_DELAY) {
+    if (game->status_time >= GAME_RESPAWN_DELAY && game->lives == 0) {
+      game->status = GAME_OVER;
+      game->status_time = 0;
+      emit(game, EVENT_GAME_OVER, p->x + PW / 2, p->y + PH / 2);
+    } else if (game->status_time >= GAME_RESPAWN_DELAY) {
       place_player(game);
       p->invulnerable = RESPAWN_SAFE_TIME;
       game->status = GAME_PLAYING;
@@ -833,6 +845,7 @@ void game_step(Game *game, const GameInput *input) {
     }
     break;
   case GAME_WON:
+  case GAME_OVER:
     game->status_time += GAME_DT;
     update_entities(game);
     break;

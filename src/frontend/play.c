@@ -11,6 +11,7 @@
 
 static const float BANNER_TIME = 3.0f;
 static const float COMPLETE_DELAY = 0.9f;
+static const float GAME_OVER_DELAY = 0.4f;
 /* At most this many simulation steps per frame, so a stall does not make
    the game run ahead in a burst. */
 static const int MAX_STEPS = 12;
@@ -233,6 +234,9 @@ static void handle_event(App *app, const GameEvent *e) {
     spawn_particles(ps, e->x, e->y, 14, (Color){150, 210, 255, 255}, 70, 60,
                     400);
     break;
+  case EVENT_GAME_OVER:
+    assets_play(a, SFX_ERROR);
+    break;
   case EVENT_WIN:
     assets_play(a, SFX_DOOR);
     assets_play(a, SFX_WIN);
@@ -294,6 +298,9 @@ bool play_start(App *app, int index) {
   }
 
   game_init(&app->game, &app->level);
+  if (app->settings.lives) {
+    game_set_lives(&app->game, SETTINGS_LIVES);
+  }
   /* A jump held from the menu should not fire at once. */
   app->game.player.jump_held = true;
 
@@ -327,6 +334,11 @@ static int overlay_items(const App *app, MenuItem *items) {
       items[n++] = (MenuItem){"Level select", CHOICE_LEVELS};
     }
     items[n++] = (MenuItem){"Main menu", CHOICE_MENU};
+  } else if (app->play.overlay == OVERLAY_GAME_OVER) {
+    items[n++] = (MenuItem){"Try again", CHOICE_RESTART};
+    items[n++] =
+        (MenuItem){app->level_index >= 0 ? "Level select" : "Main menu",
+                   app->level_index >= 0 ? CHOICE_LEVELS : CHOICE_MENU};
   } else {
     if (app->level_index >= 0 && app->level_index + 1 < levels_count()) {
       items[n++] = (MenuItem){"Next level", CHOICE_NEXT};
@@ -348,6 +360,9 @@ static Rectangle overlay_panel(const App *app) {
   float cx = floorf(ui_width(app) / 2);
   if (app->play.overlay == OVERLAY_PAUSE) {
     return (Rectangle){cx - 210, 150, 420, 400};
+  }
+  if (app->play.overlay == OVERLAY_GAME_OVER) {
+    return (Rectangle){cx - 230, 190, 460, 320};
   }
   return (Rectangle){cx - 260, 60, 520, 600};
 }
@@ -432,7 +447,7 @@ void play_update(App *app) {
     if (app->screen != SCREEN_PLAY) {
       return;
     }
-  } else if (app->game.status == GAME_WON) {
+  } else if (app->game.status == GAME_WON || app->game.status == GAME_OVER) {
     /* The run is recorded when the results appear; pausing or restarting
        before then would lose it. */
   } else if (input_pressed(ACTION_PAUSE)) {
@@ -485,6 +500,12 @@ void play_update(App *app) {
       ps->cursor = 0;
       ps->new_best = app_record_run(app);
     }
+
+    if (app->game.status == GAME_OVER && ps->overlay == OVERLAY_NONE &&
+        app->game.status_time >= GAME_OVER_DELAY) {
+      ps->overlay = OVERLAY_GAME_OVER;
+      ps->cursor = 0;
+    }
   }
 }
 
@@ -501,11 +522,18 @@ static void draw_hud(const App *app) {
   const Game *g = &app->game;
   char text[64];
 
-  /* Left: hearts, gems and keys, with coins below. */
+  /* Left: hearts, gems and keys, with coins (and lives, when limited)
+     below. */
   float row =
       (float)GAME_MAX_HP * 17 + 6 + (float)(g->level.gem_count + g->keys) * 15;
   snprintf(text, sizeof(text), "%d", g->coins);
   float coins = 22 + (float)ui_text_width(text, 10);
+  char lives[16] = "";
+  float lives_x = coins + 10;
+  if (g->lives >= 0) {
+    snprintf(lives, sizeof(lives), "x%d", g->lives);
+    coins = lives_x + 21 + (float)ui_text_width(lives, 10);
+  }
   hud_plate(1, 1, fmaxf(row, coins) + 6, 38, 1);
 
   for (int i = 0; i < GAME_MAX_HP; i++) {
@@ -529,6 +557,16 @@ static void draw_hud(const App *app) {
 
   assets_draw(a, SHEET_TILES, SPRITE_COIN, 4, 20, false, WHITE);
   ui_text(text, 23, 25, 10, UI_TEXT);
+  if (lives[0] != '\0') {
+    /* The astronaut's head, cut from its sprite so it fits the row. */
+    Texture2D sheet = a->sheets[SHEET_CHARACTERS];
+    int sprite = render_skin_sprite(app->settings.skin);
+    Rectangle src = {(float)(sprite % 9 * 24) + 3, (float)(sprite / 9 * 24) + 3,
+                     18, 16};
+    DrawTexturePro(sheet, src, (Rectangle){lives_x, 21, 18, 16},
+                   (Vector2){0, 0}, 0, WHITE);
+    ui_text(lives, lives_x + 20, 25, 10, UI_TEXT);
+  }
 
   /* Right: score, and the time under it. */
   char score[32];
@@ -626,6 +664,12 @@ void play_draw_ui(App *app) {
 
   if (ps->overlay == OVERLAY_PAUSE) {
     ui_text_centered("PAUSED", cx, panel.y + 36, 40, UI_TEXT);
+  } else if (ps->overlay == OVERLAY_GAME_OVER) {
+    ui_text_centered("GAME OVER", cx, panel.y + 36, 40, UI_ACCENT);
+    ui_format_time(text, sizeof(text), g->time);
+    char line[96];
+    snprintf(line, sizeof(line), "Out of lives at %s", text);
+    ui_text_centered(line, cx, panel.y + 96, 20, UI_TEXT);
   } else {
     ui_text_centered("LEVEL COMPLETE", cx, panel.y + 34, 40, UI_ACCENT);
 
