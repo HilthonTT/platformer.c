@@ -39,7 +39,7 @@ static bool saw(EventType type) {
 }
 
 static float feet(void) {
-  return game.player.y + PLAYER_HEIGHT;
+  return game.player.y + (float)PLAYER_HEIGHT;
 }
 
 static void test_falls_and_lands(void) {
@@ -62,7 +62,7 @@ static void test_walks_until_a_wall(void) {
   EXPECT(game.player.x > start + 10);
   EXPECT_EQ(game.player.facing, 1);
   run(RIGHT, 240);
-  EXPECT(fabsf(game.player.x + PLAYER_WIDTH - 4 * TILE_SIZE) < 0.01f);
+  EXPECT(fabsf(game.player.x + (float)PLAYER_WIDTH - 4 * TILE_SIZE) < 0.01f);
   run(LEFT, 30);
   EXPECT_EQ(game.player.facing, -1);
 }
@@ -81,7 +81,7 @@ static float jump_height(GameInput input, int hold_steps) {
       best = feet();
     }
   }
-  return (ground - best) / TILE_SIZE;
+  return (ground - best) / (float)TILE_SIZE;
 }
 
 static void test_jump_height_depends_on_hold(void) {
@@ -157,7 +157,7 @@ static void test_falling_out_kills_and_respawns(void) {
   EXPECT_EQ(game.status, GAME_PLAYING);
   EXPECT(saw(EVENT_RESPAWN));
   EXPECT_EQ(game.player.hp, GAME_MAX_HP);
-  EXPECT(game.player.x < TILE_SIZE);
+  EXPECT(game.player.x < (float)TILE_SIZE);
 }
 
 static void test_checkpoint_moves_respawn(void) {
@@ -170,7 +170,7 @@ static void test_checkpoint_moves_respawn(void) {
   EXPECT(saw(EVENT_CHECKPOINT));
   EXPECT(saw(EVENT_DIE));
   run(NONE, (int)(GAME_RESPAWN_DELAY / GAME_DT) + 5);
-  float x = game.player.x + PLAYER_WIDTH / 2.0f;
+  float x = game.player.x + (float)PLAYER_WIDTH / 2.0f;
   EXPECT(x > 2 * TILE_SIZE && x < 3 * TILE_SIZE);
 }
 
@@ -275,7 +275,7 @@ static void test_lock_blocks_without_key(void) {
        "#####\n");
   run(RIGHT, 240);
   EXPECT_EQ(game.status, GAME_PLAYING);
-  EXPECT(game.player.x + PLAYER_WIDTH <= 3 * TILE_SIZE + 0.01f);
+  EXPECT(game.player.x + (float)PLAYER_WIDTH <= 3 * TILE_SIZE + 0.01f);
 }
 
 static void test_one_way_platform(void) {
@@ -289,7 +289,7 @@ static void test_one_way_platform(void) {
   run(JUMP, 60);
   run(NONE, 60);
   EXPECT(game.player.on_ground);
-  EXPECT(fabsf(feet() - TILE_SIZE) < 0.01f);
+  EXPECT(fabsf(feet() - (float)TILE_SIZE) < 0.01f);
   /* Holding down drops back through. */
   GameInput down = {.down = true};
   run(down, 60);
@@ -307,7 +307,7 @@ static void test_ladder_climb(void) {
   run(RIGHT, 20);
   run(UP, 300);
   EXPECT(game.player.on_ground);
-  EXPECT(fabsf(feet() - TILE_SIZE) < 0.01f);
+  EXPECT(fabsf(feet() - (float)TILE_SIZE) < 0.01f);
   EXPECT(!game.player.climbing);
 }
 
@@ -324,7 +324,7 @@ static void test_ladder_through_floor_while_holding_sideways(void) {
   run(RIGHT, 24);
   GameInput up_right = {.up = true, .right = true};
   run(up_right, 300);
-  EXPECT(fabsf(feet() - TILE_SIZE) < 0.01f);
+  EXPECT(fabsf(feet() - (float)TILE_SIZE) < 0.01f);
 }
 
 static void test_moving_platform_carries(void) {

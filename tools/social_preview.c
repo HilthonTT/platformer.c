@@ -38,8 +38,8 @@ static void set_scene(void) {
   }
 
   Player *p = &game.player;
-  p->x = 26.6f * TILE_SIZE;
-  p->y = 9.1f * TILE_SIZE;
+  p->x = 26.6f * (float)TILE_SIZE;
+  p->y = 9.1f * (float)TILE_SIZE;
   p->vy = -200.0f;
   p->on_ground = false;
   p->facing = 1;
@@ -66,7 +66,8 @@ int main(int argc, char **argv) {
 
   /* The world, at the game's own pixel size. */
   RenderTexture2D world = LoadRenderTexture(VIEW_W, VIEW_H);
-  View view = {VIEW_X * TILE_SIZE, VIEW_Y * TILE_SIZE, VIEW_W, VIEW_H};
+  View view = {VIEW_X * (float)TILE_SIZE, VIEW_Y * (float)TILE_SIZE, VIEW_W,
+               VIEW_H};
   BeginTextureMode(world);
   ClearBackground(SKYBLUE);
   render_background(&assets, level.theme, view,
@@ -84,9 +85,9 @@ int main(int argc, char **argv) {
 
   /* A dark band behind the title, like the in-game level banner. */
   DrawRectangle(0, 36, WIDTH, 170, (Color){20, 14, 30, 150});
-  ui_text_centered("PLATFORMER", WIDTH / 2.0f, 56, 90, UI_TEXT);
-  ui_text_centered("A pixel-art platformer in C11 and raylib", WIDTH / 2.0f,
-                   160, 30, UI_ACCENT);
+  ui_text_centered("PLATFORMER", (float)WIDTH / 2.0f, 56, 90, UI_TEXT);
+  ui_text_centered("A pixel-art platformer in C11 and raylib",
+                   (float)WIDTH / 2.0f, 160, 30, UI_ACCENT);
   EndTextureMode();
 
   Image image = LoadImageFromTexture(out.texture);

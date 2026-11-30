@@ -254,8 +254,8 @@ static void camera_target(const App *app, float *x, float *y) {
   float vw = view_width(app);
   float vh = (float)VIEW_HEIGHT;
 
-  *x = p->x + PLAYER_WIDTH / 2.0f + (float)p->facing * 24.0f - vw / 2;
-  *y = p->y + PLAYER_HEIGHT / 2.0f - vh * 0.55f;
+  *x = p->x + (float)PLAYER_WIDTH / 2.0f + (float)p->facing * 24.0f - vw / 2;
+  *y = p->y + (float)PLAYER_HEIGHT / 2.0f - vh * 0.55f;
 
   float max_x = level_width(app) - vw;
   float max_y = level_height(app) - vh;

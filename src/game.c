@@ -32,9 +32,9 @@ static const float DYING_TIME = 0.4f;
 static const float WALKER_SPEED = 30.0f;
 static const float SPIKY_SPEED = 22.0f;
 static const float BAT_SPEED = 40.0f;
-static const float BAT_RANGE = 3.0f * TILE_SIZE;
+static const float BAT_RANGE = 3.0f * (float)TILE_SIZE;
 static const float SAW_SPEED = 45.0f;
-static const float SAW_RANGE = 5.0f * TILE_SIZE;
+static const float SAW_RANGE = 5.0f * (float)TILE_SIZE;
 static const float PLATFORM_SPEED = 40.0f;
 
 static const float PW = (float)PLAYER_WIDTH;

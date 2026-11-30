@@ -6,7 +6,7 @@
 #include <stdio.h>
 
 /* UI units per canvas pixel. */
-static const float UI_PER_PIXEL = (float)UI_HEIGHT / VIEW_HEIGHT;
+static const float UI_PER_PIXEL = (float)UI_HEIGHT / (float)VIEW_HEIGHT;
 
 /* Prompt icons on the input prompts sheet, up to two per prompt. */
 typedef struct {

@@ -92,7 +92,7 @@ void app_save_settings(App *a) {
 }
 
 void app_apply_settings(App *a) {
-  a->assets.volume = (float)a->settings.volume / SETTINGS_VOLUME_MAX;
+  a->assets.volume = (float)a->settings.volume / (float)SETTINGS_VOLUME_MAX;
   if (a->settings.fullscreen != IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE)) {
     ToggleBorderlessWindowed();
   }
@@ -145,7 +145,7 @@ static void load_saved(App *a) {
 static void layout_canvas(App *a) {
   float w = (float)GetScreenWidth();
   float h = (float)GetScreenHeight();
-  float scale = h / VIEW_HEIGHT;
+  float scale = h / (float)VIEW_HEIGHT;
   int view_width = (int)lroundf(w / scale);
 
   if (view_width < VIEW_MIN_WIDTH) {
@@ -153,7 +153,7 @@ static void layout_canvas(App *a) {
   } else if (view_width > VIEW_MAX_WIDTH) {
     view_width = VIEW_MAX_WIDTH;
   }
-  scale = fminf(h / VIEW_HEIGHT, w / (float)view_width);
+  scale = fminf(h / (float)VIEW_HEIGHT, w / (float)view_width);
 
   if (view_width != a->view_width || a->canvas.id == 0) {
     if (a->canvas.id != 0) {
@@ -166,7 +166,7 @@ static void layout_canvas(App *a) {
 
   a->scale = scale;
   a->offset = (Vector2){floorf((w - (float)view_width * scale) / 2),
-                        floorf((h - VIEW_HEIGHT * scale) / 2)};
+                        floorf((h - (float)VIEW_HEIGHT * scale) / 2)};
 }
 
 static void draw_message(App *a) {

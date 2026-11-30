@@ -16,7 +16,7 @@ static const float DEMO_SPEED = 22.0f;
 static const float BUTTON_WIDTH = 320.0f;
 static const float BUTTON_HEIGHT = 58.0f;
 static const float BUTTON_SPACING = 72.0f;
-static const float FOOTER_Y = UI_HEIGHT - 58.0f;
+static const float FOOTER_Y = (float)UI_HEIGHT - 58.0f;
 static const float HINT_SCALE = 2.0f;
 
 enum {
@@ -59,7 +59,7 @@ static void draw_footer(const App *app, const Prompt *prompts,
              (i > 0 ? gap : 0);
   }
 
-  DrawRectangle(-2000, (int)(UI_HEIGHT - FOOTER_HEIGHT), 6000,
+  DrawRectangle(-2000, (int)((float)UI_HEIGHT - FOOTER_HEIGHT), 6000,
                 (int)FOOTER_HEIGHT + 2000, (Color){20, 14, 30, 210});
   float x = center_x(app) - total / 2;
   for (int i = 0; i < count; i++) {
@@ -169,8 +169,12 @@ static void draw_title(App *app) {
 
 /* ---- Level select ---- */
 
+static float grid_width(void) {
+  return (float)GRID_COLUMNS * CARD_WIDTH + (GRID_COLUMNS - 1) * CARD_GAP;
+}
+
 static Rectangle card_rect(const App *app, int index) {
-  float grid = GRID_COLUMNS * CARD_WIDTH + (GRID_COLUMNS - 1) * CARD_GAP;
+  float grid = grid_width();
   float left = floorf(center_x(app) - grid / 2);
   int col = index % GRID_COLUMNS;
   int row = index / GRID_COLUMNS;
@@ -234,10 +238,6 @@ static void update_levels(App *app) {
 
 static bool parse_builtin(int index, Level *out) {
   return level_parse(out, levels_get(index), NULL);
-}
-
-static float grid_width(void) {
-  return GRID_COLUMNS * CARD_WIDTH + (GRID_COLUMNS - 1) * CARD_GAP;
 }
 
 static void draw_card(App *app, int i) {
@@ -412,7 +412,7 @@ static void click_setting(App *app, int i, Rectangle r) {
     Rectangle bar = volume_bar(r);
     if (m.x >= bar.x - 8 && m.x <= bar.x + bar.width + 8) {
       float f = fminf(1.0f, fmaxf(0.0f, (m.x - bar.x) / bar.width));
-      int v = (int)lroundf(f * SETTINGS_VOLUME_MAX);
+      int v = (int)lroundf(f * (float)SETTINGS_VOLUME_MAX);
       if (v != app->settings.volume) {
         app->settings.volume = v;
         app_apply_settings(app);
@@ -473,7 +473,7 @@ static void draw_setting_value(App *app, int i, Rectangle r, bool selected) {
   switch (i) {
   case SETTING_VOLUME: {
     Rectangle bar = volume_bar(r);
-    ui_bar(a, bar, (float)s->volume / SETTINGS_VOLUME_MAX);
+    ui_bar(a, bar, (float)s->volume / (float)SETTINGS_VOLUME_MAX);
     snprintf(text, sizeof(text), "%d", s->volume);
     ui_text(text, right - (float)ui_text_width(text, 20), mid - 10, 20, ink);
     break;
@@ -575,7 +575,7 @@ void menus_draw(App *app) {
   float range = fmaxf(1, level_w - vw);
   float t = fmodf(app->demo_x, 2 * range);
   float x = floorf(t < range ? t : 2 * range - t);
-  View view = {x, level_h - VIEW_HEIGHT, vw, (float)VIEW_HEIGHT};
+  View view = {x, level_h - (float)VIEW_HEIGHT, vw, (float)VIEW_HEIGHT};
 
   render_background(&app->assets, demo->level.theme, view, level_h);
   Camera2D camera = {.target = {view.x, view.y}, .zoom = 1.0f};
