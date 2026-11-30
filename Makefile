@@ -96,7 +96,7 @@ endif
 
 FORMAT_FILES := $(shell find $(SRC_DIR) $(TEST_DIR) tools -name '*.[ch]' 2>/dev/null)
 
-.PHONY: all run test media format format-check tidy install uninstall clean distclean help raylib
+.PHONY: all run test media social-preview format format-check tidy install uninstall clean distclean help raylib
 
 all: $(BIN)
 
@@ -179,6 +179,18 @@ media:
 	  ./build/release-capture/$(TARGET)$(EXE) $$args --capture "$$s" || exit 1; \
 	done
 
+# Renders the GitHub social preview into docs/ with the game's own renderer.
+# Needs a display.
+SOCIAL_BIN  := $(BUILD_DIR)/social_preview$(EXE)
+SOCIAL_OBJS := $(LIB_OBJS) $(addprefix $(BUILD_DIR)/$(FRONT_DIR)/, \
+                 render.o assets.o ui.o input.o)
+
+social-preview: $(SOCIAL_OBJS) $(RAYLIB_DEP)
+	$(CC) $(filter-out -MMD -MP,$(CPPFLAGS)) -I$(FRONT_DIR) $(RAYLIB_CFLAGS) \
+		$(CFLAGS) $(LDFLAGS) tools/social_preview.c $(SOCIAL_OBJS) \
+		$(RAYLIB_LIBS) $(LDLIBS) -o $(SOCIAL_BIN)
+	./$(SOCIAL_BIN) docs/social_preview.png
+
 format:
 	clang-format -i $(FORMAT_FILES)
 
@@ -203,7 +215,7 @@ distclean:
 	rm -rf build
 
 help:
-	@echo "Targets: all run test media raylib format format-check tidy install uninstall clean distclean help"
+	@echo "Targets: all run test media social-preview raylib format format-check tidy install uninstall clean distclean help"
 	@echo "Variables: BUILD=debug|release|sanitize CC=<compiler> WERROR=1 PREFIX=<path> CAPTURE=1"
 
 -include $(DEPS)

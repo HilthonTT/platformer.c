@@ -135,6 +135,8 @@ make media
 
 This builds a capture version of the game (`make CAPTURE=1`) and runs each script in [`tools/media/`](tools/media) through it. A script presses keys on given frames at a fixed 30 frames a second and saves screenshots and GIFs, so the recordings come out the same every time. It needs a display, and raylib built by `make` rather than a system copy, since it uses the GIF encoder in raylib's sources.
 
+`make social-preview` renders the repository's social preview image, `docs/social_preview.png`, from a scene in the first level.
+
 ## Credits
 
 All art and the recorded sound effects are by [Kenney](https://kenney.nl), released under CC0: Pixel Platformer and its Blocks, Farm, Food and Industrial expansions, UI Pack: RPG Expansion, Input Prompts Pixel 1-Bit, Interface Sounds, UI SFX Set, RPG Audio and Sci-Fi Sounds. See the `LICENSE.txt` files in [`assets/`](assets).
