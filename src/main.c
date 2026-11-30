@@ -189,6 +189,21 @@ void app_save_ghost(App *a) {
   a->ghost_best = a->ghost_run;
 }
 
+void app_reset_progress(App *a) {
+  progress_clear();
+  app_save_progress(a);
+  ghost_clear(&a->ghost_best);
+
+  if (a->ghosts_dir[0] != '\0' && DirectoryExists(a->ghosts_dir)) {
+    FilePathList files = LoadDirectoryFilesEx(a->ghosts_dir, ".txt", false);
+    for (unsigned i = 0; i < files.count; i++) {
+      remove(files.paths[i]);
+    }
+    UnloadDirectoryFiles(files);
+  }
+  app_message(a, "Progress reset");
+}
+
 static void load_saved(App *a) {
   char *text = textfile_read(a->settings_path, 64 * 1024);
   a->settings = text != NULL ? settings_parse(text) : settings_default();

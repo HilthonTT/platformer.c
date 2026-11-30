@@ -114,6 +114,7 @@ static void menu_choose(App *app, int item) {
     break;
   case 2:
     app->settings_cursor = 0;
+    app->reset_armed = false;
     app->screen = SCREEN_SETTINGS;
     break;
   default:
@@ -345,14 +346,14 @@ enum {
   SETTING_TIMER,
   SETTING_SHAKE,
   SETTING_CONTROLS,
+  SETTING_RESET,
   SETTING_BACK,
   SETTING_COUNT,
 };
 
 static const char *const SETTING_NAMES[SETTING_COUNT] = {
-    "Volume",     "Character",  "Lives",        "Ghost of best run",
-    "Fullscreen", "Show timer", "Screen shake", "Controls",
-    "Back",
+    "Volume",     "Character",    "Lives",    "Ghost of best run", "Fullscreen",
+    "Show timer", "Screen shake", "Controls", "Reset progress",    "Back",
 };
 
 static const char *const SKIN_NAMES[SETTINGS_SKIN_COUNT] = {
@@ -429,6 +430,19 @@ static void change_setting(App *app, int item, int step) {
       app->screen = SCREEN_CONTROLS;
     }
     return;
+  case SETTING_RESET:
+    if (step != 0) {
+      return;
+    }
+    if (!app->reset_armed) {
+      app->reset_armed = true;
+      assets_play(&app->assets, SFX_ERROR);
+    } else {
+      app->reset_armed = false;
+      app_reset_progress(app);
+      assets_play(&app->assets, SFX_TOGGLE);
+    }
+    return;
   default:
     if (step == 0) {
       assets_play(&app->assets, SFX_BACK);
@@ -483,6 +497,7 @@ static void click_setting(App *app, int i, Rectangle r) {
 }
 
 static void update_settings(App *app) {
+  int before = app->settings_cursor;
   move_cursor(app, &app->settings_cursor, SETTING_COUNT);
 
   if (input_pressed(ACTION_LEFT)) {
@@ -498,10 +513,16 @@ static void update_settings(App *app) {
         app->settings_cursor = i;
       }
       if (ui_clicked(app, r)) {
+        app->settings_cursor = i;
         click_setting(app, i, r);
         return;
       }
     }
+  }
+
+  /* Moving off "Reset progress" takes back the first press. */
+  if (app->settings_cursor != before) {
+    app->reset_armed = false;
   }
 
   if (input_pressed(ACTION_CONFIRM)) {
@@ -557,6 +578,13 @@ static void draw_setting_value(App *app, int i, Rectangle r, bool selected) {
   }
   case SETTING_CONTROLS:
     ui_icon(a, UI_ARROW_RIGHT, right - 22, mid - 10, 1);
+    break;
+  case SETTING_RESET:
+    if (app->reset_armed) {
+      snprintf(text, sizeof(text), "Press again to erase");
+      ui_text(text, right - (float)ui_text_width(text, 20), mid - 10, 20,
+              selected ? (Color){180, 40, 40, 255} : UI_ACCENT);
+    }
     break;
   default:
     break;

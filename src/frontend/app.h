@@ -118,6 +118,8 @@ typedef struct {
   int controls_column;
   /* Waiting for a key or button to bind on the controls screen. */
   bool controls_waiting;
+  /* Settings' "Reset progress" asks again before it clears anything. */
+  bool reset_armed;
 
   char settings_path[PATH_MAX_LEN];
   char progress_path[PATH_MAX_LEN];
@@ -141,6 +143,9 @@ void app_save_progress(App *app);
 /* Loads and saves the ghost of the level being played. */
 void app_load_ghost(App *app);
 void app_save_ghost(App *app);
+
+/* Clears every record and ghost. */
+void app_reset_progress(App *app);
 
 /* Whether built-in level index can be played: the first one always, the
    others once the one before is finished. */
