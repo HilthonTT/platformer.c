@@ -1,0 +1,973 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Platformer: a pixel-art platformer in C</title>
+    <meta
+      name="description"
+      content="A 2D pixel-art platformer written in C11 with raylib: 8 levels across seven worlds, hidden gems, ladders, water, springs, enemies and custom text-file levels."
+    />
+    <!-- Link previews (Discord, Slack, X, ...). Image URLs must be absolute. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Platformer" />
+    <meta property="og:title" content="Platformer" />
+    <meta
+      property="og:description"
+      content="A 2D pixel-art platformer written in C11 with raylib: 8 levels, hidden gems and custom text-file levels."
+    />
+    <meta
+      property="og:url"
+      content="https://hilthontt.github.io/platformer.c/"
+    />
+    <meta
+      property="og:image"
+      content="https://hilthontt.github.io/platformer.c/media/social_preview.png"
+    />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta
+      property="og:image:alt"
+      content="The Platformer title beside a scene from the first level."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Platformer" />
+    <meta
+      name="twitter:image"
+      content="https://hilthontt.github.io/platformer.c/media/social_preview.png"
+    />
+    <meta name="theme-color" content="#b3c5c9" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Silkscreen&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        /* Colours from src/frontend/ui.h and the grass theme */
+        --sky-top: #b3c5c9;
+        --sky-bottom: #3c4654;
+        --night: #261c30;
+        --white: #ffffff;
+        --accent: #ffd65c;
+        --good: #96e678;
+        --ink: #5c3e28;
+        --ink-dim: #96764f;
+        --parchment: #d6c08f;
+        --panel: #9a7149;
+        --shadow: rgba(38, 28, 48, 0.35);
+        /* Pixel scale for sprites. Set --s, not --t: custom properties resolve
+           where they are declared, so --t follows a change of --s only on
+           :root. */
+        --s: 3;
+        --t: calc(18px * var(--s)); /* tile size */
+        --display: "Silkscreen", ui-monospace, monospace;
+        --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      }
+      @media (max-width: 720px) {
+        :root {
+          --s: 1.5;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        background: var(--sky-bottom);
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          linear-gradient(var(--sky-top), var(--sky-bottom) 1100px) no-repeat,
+          var(--sky-bottom);
+        color: var(--white);
+        font: 17px/1.6 var(--body);
+        -webkit-font-smoothing: antialiased;
+      }
+      a {
+        color: var(--accent);
+      }
+      img {
+        max-width: 100%;
+        height: auto;
+        display: block;
+      }
+      .pixel {
+        image-rendering: pixelated;
+      }
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 0 16px;
+      }
+
+      /* ---- Text styles ------------------------------------------------------- */
+      .logo {
+        font: 400 clamp(40px, 10vw, 96px)/1 var(--display);
+        letter-spacing: 0.04em;
+        margin: 0;
+        color: var(--white);
+        text-shadow:
+          4px 4px 0 var(--night),
+          -2px -2px 0 var(--night),
+          2px -2px 0 var(--night),
+          -2px 2px 0 var(--night);
+      }
+      .tagline {
+        font: 400 clamp(13px, 2.4vw, 20px)/1.3 var(--display);
+        letter-spacing: 0.06em;
+        margin: 18px 0 0;
+        color: var(--white);
+        text-shadow: 2px 2px 0 var(--night);
+      }
+      h2 {
+        font: 400 clamp(22px, 4vw, 32px)/1.2 var(--display);
+        letter-spacing: 0.04em;
+        margin: 0 0 24px;
+        text-shadow: 3px 3px 0 var(--night);
+      }
+      h3 {
+        font: 400 17px/1.3 var(--display);
+        letter-spacing: 0.03em;
+        margin: 0 0 6px;
+      }
+      .label {
+        font-family: var(--display);
+        letter-spacing: 0.08em;
+      }
+
+      /* ---- Kenney UI pieces -------------------------------------------------- */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 56px;
+        border-style: solid;
+        border-width: 12px 12px 16px;
+        border-image: url(assets/ui/buttonLong_beige.png) 12 12 16 fill / 12px
+          12px 16px stretch;
+        padding: 0 20px;
+        font: 400 18px/1 var(--display);
+        letter-spacing: 0.04em;
+        text-decoration: none;
+        color: var(--ink);
+        filter: drop-shadow(2px 4px 0 var(--shadow));
+        transition: transform 0.08s;
+      }
+      .btn.dark {
+        border-image-source: url(assets/ui/buttonLong_brown.png);
+        color: var(--white);
+        text-shadow: 2px 2px 0 var(--night);
+      }
+      .btn:hover {
+        outline: 3px solid rgba(255, 255, 255, 0.7);
+        outline-offset: 4px;
+        border-radius: 6px;
+      }
+      .btn:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 4px;
+        border-radius: 6px;
+      }
+      .btn:active {
+        transform: translateY(4px);
+        filter: none;
+        border-image-source: url(assets/ui/buttonLong_beige_pressed.png);
+      }
+      .btn.dark:active {
+        border-image-source: url(assets/ui/buttonLong_brown_pressed.png);
+      }
+
+      .key {
+        display: inline-block;
+        min-width: 34px;
+        padding: 2px 6px;
+        border-style: solid;
+        border-width: 8px;
+        border-image: url(assets/ui/panelInset_beige.png) 16 fill / 8px
+          stretch;
+        color: var(--ink);
+        font: 400 12px/1 var(--display);
+        text-align: center;
+        white-space: nowrap;
+      }
+
+      .panel {
+        border-style: solid;
+        border-width: 16px;
+        border-image: url(assets/ui/panel_brown.png) 24 fill / 16px stretch;
+        color: var(--white);
+        filter: drop-shadow(0 6px 0 var(--shadow));
+      }
+      .card {
+        border-style: solid;
+        border-width: 12px;
+        border-image: url(assets/ui/panelInset_beige.png) 24 fill / 12px
+          stretch;
+        color: var(--ink);
+      }
+
+      /* ---- Sprites ----------------------------------------------------------- */
+      /* Pick a cell with --x and --y (column and row in the sheet). */
+      .tile,
+      .char {
+        display: block;
+        background-repeat: no-repeat;
+        image-rendering: pixelated;
+      }
+      .tile {
+        width: var(--t);
+        height: var(--t);
+        background-image: url(assets/sprites/tiles.png);
+        background-size: calc(360px * var(--s)) calc(162px * var(--s));
+        background-position: calc(var(--x) * -18px * var(--s))
+          calc(var(--y) * -18px * var(--s));
+      }
+      .char {
+        width: calc(24px * var(--s));
+        height: calc(24px * var(--s));
+        background-image: url(assets/sprites/characters.png);
+        background-size: calc(216px * var(--s)) calc(72px * var(--s));
+        background-position: calc(var(--x) * -24px * var(--s))
+          calc(var(--y) * -24px * var(--s));
+      }
+      /* Sprite numbers from src/frontend/render.c and render.h. */
+      .coin {
+        --x: 11;
+        --y: 7;
+      }
+      .gem {
+        --x: 7;
+        --y: 3;
+      }
+      .key-item {
+        --x: 7;
+        --y: 1;
+      }
+      .heart {
+        --x: 4;
+        --y: 2;
+      }
+      .box {
+        --x: 10;
+        --y: 0;
+      }
+      .spring {
+        --x: 8;
+        --y: 5;
+      }
+      .door-top {
+        --x: 10;
+        --y: 6;
+      }
+      .door {
+        --x: 10;
+        --y: 7;
+      }
+      .ladder {
+        --x: 11;
+        --y: 3;
+      }
+      .grass-l {
+        --x: 1;
+        --y: 1;
+      }
+      .grass {
+        --x: 2;
+        --y: 1;
+      }
+      .grass-r {
+        --x: 3;
+        --y: 1;
+      }
+      .dirt-l {
+        --x: 1;
+        --y: 6;
+      }
+      .dirt {
+        --x: 2;
+        --y: 6;
+      }
+      .dirt-r {
+        --x: 3;
+        --y: 6;
+      }
+      .bush {
+        --x: 4;
+        --y: 6;
+      }
+      .tree {
+        --x: 5;
+        --y: 6;
+      }
+      .hero-char {
+        --x: 0;
+        --y: 0;
+      }
+      .walker {
+        --x: 0;
+        --y: 2;
+      }
+      .bat {
+        --x: 6;
+        --y: 2;
+      }
+      .spiky {
+        --x: 6;
+        --y: 1;
+      }
+
+      /* ---- Hero -------------------------------------------------------------- */
+      .hero {
+        text-align: center;
+        padding-block: 72px 48px;
+      }
+      .scene {
+        position: relative;
+        width: calc(var(--t) * 12);
+        height: calc(var(--t) * 5);
+        margin: 40px auto 44px;
+      }
+      .scene .ground {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        display: grid;
+        grid-template-columns: repeat(12, var(--t));
+      }
+      .scene .at {
+        position: absolute;
+        bottom: calc(var(--t) * 2);
+      }
+      .scene .flat {
+        filter: drop-shadow(0 calc(1px * var(--s)) 0 var(--shadow));
+      }
+      .scene .float {
+        animation: bob 1.2s ease-in-out infinite alternate;
+      }
+      .scene .walker {
+        animation: waddle 0.4s steps(1) infinite;
+      }
+      .scene .runner {
+        position: absolute;
+        bottom: calc(var(--t) * 2);
+        left: 0;
+        width: calc(24px * var(--s));
+        animation: run 6s linear infinite;
+      }
+      .scene .runner .jumper {
+        animation: jump 6s infinite;
+      }
+      .scene .runner .char {
+        margin-bottom: calc(-3px * var(--s));
+        animation: stride 0.24s steps(1) infinite;
+      }
+      .scene .grab {
+        animation: grab 6s step-end infinite;
+      }
+      /* Runs from the left edge to the door in 80% of the loop, jumping
+         over the walker and taking the coin above it, then goes in. */
+      @keyframes run {
+        0% {
+          transform: translateX(calc(var(--t) * 0.2));
+          opacity: 1;
+        }
+        80% {
+          transform: translateX(calc(var(--t) * 10.35));
+          opacity: 1;
+        }
+        88%,
+        100% {
+          transform: translateX(calc(var(--t) * 10.35));
+          opacity: 0;
+        }
+      }
+      @keyframes jump {
+        0%,
+        38% {
+          transform: translateY(0);
+          animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+        }
+        47% {
+          transform: translateY(calc(var(--t) * -1.9));
+          animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3);
+        }
+        56%,
+        100% {
+          transform: translateY(0);
+        }
+      }
+      @keyframes grab {
+        0% {
+          opacity: 1;
+        }
+        46% {
+          opacity: 0;
+        }
+      }
+      @keyframes stride {
+        0% {
+          background-position: 0 0;
+        }
+        50% {
+          background-position: calc(-24px * var(--s)) 0;
+        }
+      }
+      @keyframes waddle {
+        0% {
+          background-position: 0 calc(-48px * var(--s));
+        }
+        50% {
+          background-position: calc(-24px * var(--s)) calc(-48px * var(--s));
+        }
+      }
+      @keyframes bob {
+        to {
+          transform: translateY(calc(-2px * var(--s)));
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .scene *,
+        .scene .runner,
+        .scene .runner .jumper,
+        .scene .runner .char {
+          animation: none;
+        }
+        .scene .runner {
+          transform: translateX(calc(var(--t) * 2));
+        }
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        justify-content: center;
+      }
+      .meta {
+        margin-top: 26px;
+        font-size: 12px;
+        opacity: 0.85;
+        text-shadow: 1px 1px 0 var(--night);
+      }
+
+      /* ---- Sections ---------------------------------------------------------- */
+      section.wrap {
+        padding-block: 40px 56px;
+      }
+      .shot {
+        max-width: 900px;
+        margin: 0 auto;
+      }
+      .shot img {
+        border-radius: 4px;
+        width: 100%;
+      }
+
+      .features {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+        gap: 20px;
+      }
+      .feature {
+        padding: 10px 12px 14px;
+        display: grid;
+        grid-template-columns: 36px 1fr;
+        gap: 12px 14px;
+        align-items: center;
+      }
+      .feature .tile,
+      .feature .char {
+        --s: 2;
+        justify-self: center;
+      }
+      .feature .char {
+        width: 36px;
+        height: 36px;
+        background-size: calc(216px * 1.5) calc(72px * 1.5);
+        background-position: calc(var(--x) * -24px * 1.5)
+          calc(var(--y) * -24px * 1.5);
+      }
+      .feature h3 {
+        margin: 0;
+      }
+      .feature p {
+        grid-column: 1 / -1;
+        margin: 0;
+        font-size: 15px;
+        line-height: 1.55;
+      }
+
+      .demos,
+      .gallery {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 24px;
+      }
+      .demo img {
+        border-radius: 4px;
+        width: 100%;
+      }
+      .demo h3 {
+        margin: 14px 4px 4px;
+      }
+      .demo p {
+        margin: 0 4px;
+        font-size: 15px;
+      }
+
+      .start {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 24px;
+        align-items: start;
+      }
+      pre {
+        margin: 0;
+        padding: 20px 22px;
+        overflow-x: auto;
+        background: #221a2c;
+        border-radius: 8px;
+        box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.3);
+        font: 14px/1.7 var(--mono);
+        color: #f1e9da;
+      }
+      pre .c {
+        color: #a99a85;
+      }
+      .start p {
+        margin: 0 0 14px;
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 0.92em;
+      }
+      :not(pre) > code {
+        background: rgba(0, 0, 0, 0.22);
+        padding: 1px 6px;
+        border-radius: 4px;
+      }
+      .card :not(pre) > code {
+        background: rgba(92, 62, 40, 0.15);
+      }
+
+      .controls dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0 22px;
+        margin: 0;
+        padding: 4px 12px;
+      }
+      .controls dt,
+      .controls dd {
+        padding: 12px 0;
+        border-bottom: 1px solid rgba(92, 62, 40, 0.18);
+        margin: 0;
+      }
+      .controls dt {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .controls dd {
+        font-size: 15px;
+        align-self: center;
+      }
+      .controls dl > :nth-last-child(-n + 2) {
+        border-bottom: 0;
+      }
+      @media (max-width: 640px) {
+        .controls dl {
+          grid-template-columns: 1fr;
+        }
+        .controls dt {
+          border-bottom: 0;
+          padding-bottom: 4px;
+        }
+        .controls dd {
+          padding-top: 0;
+        }
+      }
+
+      .legend {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 4px 24px;
+        margin: 0;
+        padding: 6px 10px;
+        font-size: 15px;
+      }
+      .legend div {
+        display: flex;
+        gap: 12px;
+        align-items: baseline;
+      }
+      .legend dt {
+        flex: 0 0 2.2em;
+        font: 600 16px var(--mono);
+        text-align: center;
+      }
+      .legend dd {
+        margin: 0;
+      }
+
+      footer.wrap {
+        padding-block: 40px 56px;
+        text-align: center;
+        font-size: 14px;
+        color: rgba(255, 255, 255, 0.75);
+      }
+      footer .label {
+        font-size: 13px;
+        display: block;
+        margin-bottom: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="hero wrap">
+      <h1 class="logo">PLATFORMER</h1>
+      <p class="tagline">A little adventure in eight levels</p>
+
+      <div class="scene" aria-hidden="true">
+        <span class="tile tree at" style="left: calc(var(--t) * 1)"></span>
+        <span class="tile coin at float" style="left: calc(var(--t) * 3)"></span>
+        <span class="tile coin at float" style="left: calc(var(--t) * 4)"></span>
+        <span
+          class="tile coin at float grab"
+          style="left: calc(var(--t) * 6.2); bottom: calc(var(--t) * 3.6)"
+        ></span>
+        <span
+          class="char walker at flat"
+          style="left: calc(var(--t) * 6); margin-bottom: calc(-3px * var(--s))"
+        ></span>
+        <span class="tile bush at" style="left: calc(var(--t) * 8)"></span>
+        <span
+          class="tile door-top at"
+          style="left: calc(var(--t) * 10.5); bottom: calc(var(--t) * 3)"
+        ></span>
+        <span class="tile door at" style="left: calc(var(--t) * 10.5)"></span>
+        <div class="runner">
+          <div class="jumper"><span class="char hero-char"></span></div>
+        </div>
+        <div class="ground">
+          <span class="tile grass-l"></span><span class="tile grass"></span
+          ><span class="tile grass"></span><span class="tile grass"></span
+          ><span class="tile grass"></span><span class="tile grass"></span
+          ><span class="tile grass"></span><span class="tile grass"></span
+          ><span class="tile grass"></span><span class="tile grass"></span
+          ><span class="tile grass"></span><span class="tile grass-r"></span>
+          <span class="tile dirt-l"></span><span class="tile dirt"></span
+          ><span class="tile dirt"></span><span class="tile dirt"></span
+          ><span class="tile dirt"></span><span class="tile dirt"></span
+          ><span class="tile dirt"></span><span class="tile dirt"></span
+          ><span class="tile dirt"></span><span class="tile dirt"></span
+          ><span class="tile dirt"></span><span class="tile dirt-r"></span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <a class="btn" href="https://github.com/HilthonTT/platformer.c"
+          >GET THE SOURCE</a
+        >
+        <a class="btn dark" href="#build">BUILD IT</a>
+        <a class="btn dark" href="#levels">MAKE A LEVEL</a>
+      </div>
+      <p class="meta label">
+        WINDOWS &middot; MACOS &middot; LINUX &middot; C11 &middot; RAYLIB 5.5
+        &middot; MIT LICENSE
+      </p>
+    </header>
+
+    <main>
+      <section class="wrap">
+        <div class="panel shot">
+          <img
+            src="media/gameplay.gif"
+            width="960"
+            height="540"
+            alt="Playing through the first level: the astronaut runs, jumps between grassy ledges, collects coins and stomps an enemy."
+          />
+        </div>
+      </section>
+
+      <section class="wrap">
+        <h2>WHAT'S INSIDE</h2>
+        <div class="features">
+          <div class="card feature">
+            <span class="tile door"></span>
+            <h3>8 LEVELS, 7 WORLDS</h3>
+            <p>
+              Grassland, desert, snow, farm, candy, factory and castle. Finish
+              a level to unlock the next.
+            </p>
+          </div>
+          <div class="card feature">
+            <span class="char hero-char"></span>
+            <h3>RUN, JUMP, CLIMB, SWIM</h3>
+            <p>
+              Hold to jump higher, climb ladders, swim through water and bounce
+              off springs, enemies and moving platforms.
+            </p>
+          </div>
+          <div class="card feature">
+            <span class="char walker"></span>
+            <h3>STOMP OR DODGE</h3>
+            <p>
+              Stomp walkers and bats. Keep clear of spiky walkers, spike balls,
+              spikes and bottomless pits.
+            </p>
+          </div>
+          <div class="card feature">
+            <span class="tile gem"></span>
+            <h3>HIDDEN GEMS</h3>
+            <p>
+              Three gems tucked away in every level. The level select remembers
+              which you found, and your best time and score.
+            </p>
+          </div>
+          <div class="card feature">
+            <span class="tile key-item"></span>
+            <h3>KEYS &amp; CHECKPOINTS</h3>
+            <p>
+              Coins, coin boxes, food and hearts, keys that open locked gates,
+              and flags to restart from.
+            </p>
+          </div>
+          <div class="card feature">
+            <span class="tile box"></span>
+            <h3>ONE FILE TO RUN</h3>
+            <p>
+              Plain C11 and raylib. All the art, sound and levels are built
+              into the program.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap">
+        <h2>SEE IT MOVE</h2>
+        <div class="demos">
+          <div class="panel demo">
+            <img
+              src="media/ladders.gif"
+              width="960"
+              height="540"
+              loading="lazy"
+              alt="Climbing ladders in the snowy Frost Climb level."
+            />
+            <h3>FROST CLIMB</h3>
+            <p>Ladders, ledges and a long way down.</p>
+          </div>
+          <div class="panel demo">
+            <img
+              src="media/screenshot.png"
+              width="1280"
+              height="720"
+              loading="lazy"
+              alt="The Sky Garden level: floating islands, moving platforms and coins against a blue sky."
+            />
+            <h3>SKY GARDEN</h3>
+            <p>Moving platforms over a bottomless sky.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap">
+        <h2>MENUS</h2>
+        <div class="gallery">
+          <div class="panel demo">
+            <img
+              src="media/menu.png"
+              width="1280"
+              height="720"
+              loading="lazy"
+              alt="The main menu with Play, Levels, Settings and Quit buttons over the first level."
+            />
+            <h3>MAIN MENU</h3>
+            <p>Mouse, keyboard or gamepad, with matching button prompts.</p>
+          </div>
+          <div class="panel demo">
+            <img
+              src="media/level_select.png"
+              width="1280"
+              height="720"
+              loading="lazy"
+              alt="The level select: finished levels show their gems, locked ones a padlock."
+            />
+            <h3>LEVEL SELECT</h3>
+            <p>Gems found, best time and score for every level.</p>
+          </div>
+          <div class="panel demo">
+            <img
+              src="media/settings.png"
+              width="1280"
+              height="720"
+              loading="lazy"
+              alt="The settings screen: volume, character, fullscreen, timer and screen shake."
+            />
+            <h3>SETTINGS</h3>
+            <p>Five astronauts to pick from, saved between runs.</p>
+          </div>
+          <div class="panel demo">
+            <img
+              src="media/level_complete.png"
+              width="1280"
+              height="720"
+              loading="lazy"
+              alt="The level complete screen with time, score and gems."
+            />
+            <h3>LEVEL COMPLETE</h3>
+            <p>Time, score and gems, with new bests marked.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap" id="build">
+        <h2>BUILD &amp; PLAY</h2>
+        <div class="start">
+          <div>
+            <p>
+              You need a C11 compiler, GNU Make, <code>curl</code> and
+              <code>tar</code>. If raylib 5.5 isn't installed,
+              <code>make</code> downloads and builds it for you.
+            </p>
+            <p>
+              On Debian or Ubuntu, install the X11 and OpenGL headers first:
+            </p>
+            <pre>
+sudo apt install libx11-dev libxrandr-dev \
+  libxinerama-dev libxcursor-dev libxi-dev \
+  libgl1-mesa-dev</pre
+            >
+            <p style="margin-top: 14px">
+              On Windows, build from an MSYS2 MINGW64 shell with
+              <code>make</code> and <code>mingw-w64-x86_64-gcc</code>
+              installed.
+            </p>
+          </div>
+          <pre><span class="c"># get the code</span>
+git clone https://github.com/HilthonTT/platformer.c
+cd platformer.c
+
+<span class="c"># build and run</span>
+make run
+
+<span class="c"># optimized build</span>
+make BUILD=release
+
+<span class="c"># start at level 3, or play your own</span>
+./build/release/platformer 3
+./build/release/platformer my-level.txt</pre>
+        </div>
+      </section>
+
+      <section class="wrap">
+        <h2>CONTROLS</h2>
+        <div class="card controls">
+          <dl>
+            <dt>
+              <span class="key">&larr;</span><span class="key">&rarr;</span
+              ><span class="key">A</span><span class="key">D</span>
+            </dt>
+            <dd>Run</dd>
+            <dt>
+              <span class="key">SPACE</span><span class="key">Z</span
+              ><span class="key">J</span><span class="key">K</span>
+            </dt>
+            <dd>Jump (hold to jump higher), swim</dd>
+            <dt>
+              <span class="key">&uarr;</span><span class="key">&darr;</span
+              ><span class="key">W</span><span class="key">S</span>
+            </dt>
+            <dd>Climb ladders; down drops through ledges</dd>
+            <dt><span class="key">ESC</span><span class="key">P</span></dt>
+            <dd>Pause</dd>
+            <dt><span class="key">R</span></dt>
+            <dd>Restart the level</dd>
+            <dt><span class="key">F11</span><span class="key">ALT+ENTER</span></dt>
+            <dd>Toggle fullscreen</dd>
+            <dt><span class="key">GAMEPAD</span></dt>
+            <dd>D-pad or stick, A to jump, Start to pause, Back to restart</dd>
+          </dl>
+        </div>
+      </section>
+
+      <section class="wrap" id="levels">
+        <h2>MAKE A LEVEL</h2>
+        <div class="start">
+          <div>
+            <p>
+              A level is a text file: a short header, a <code>---</code> line,
+              then the map, one character per tile. The screen shows 15 rows,
+              so make a map at least that tall.
+            </p>
+            <p>
+              <code>theme</code> is one of <code>grass</code>,
+              <code>sand</code>, <code>snow</code>, <code>farm</code>,
+              <code>candy</code>, <code>factory</code> or
+              <code>castle</code>. The
+              <a
+                href="https://github.com/HilthonTT/platformer.c/tree/main/levels"
+                >built-in levels</a
+              >
+              use the same format.
+            </p>
+          </div>
+          <pre>title: My Level
+theme: grass
+---
+                        $
+                       ===
+  P     o o o    ?           w     D
+#####################   ############</pre>
+        </div>
+        <div class="card" style="margin-top: 24px">
+          <dl class="legend">
+            <div><dt>#</dt><dd>ground</dd></div>
+            <div><dt>B</dt><dd>block</dd></div>
+            <div><dt>=</dt><dd>one-way platform</dd></div>
+            <div><dt>H</dt><dd>ladder</dd></div>
+            <div><dt>^</dt><dd>spikes</dd></div>
+            <div><dt>~</dt><dd>water</dd></div>
+            <div><dt>?</dt><dd>coin box</dd></div>
+            <div><dt>L</dt><dd>locked block (needs a key)</dd></div>
+            <div><dt>!</dt><dd>stops moving things (invisible)</dd></div>
+            <div><dt>M</dt><dd>moving platform, left/right</dd></div>
+            <div><dt>V</dt><dd>moving platform, up/down</dd></div>
+            <div><dt>*</dt><dd>decoration</dd></div>
+            <div><dt>P</dt><dd>player start (exactly one)</dd></div>
+            <div><dt>D</dt><dd>exit door (at least one)</dd></div>
+            <div><dt>c</dt><dd>checkpoint</dd></div>
+            <div><dt>o</dt><dd>coin</dd></div>
+            <div><dt>$</dt><dd>gem (up to 8)</dd></div>
+            <div><dt>+</dt><dd>heart</dd></div>
+            <div><dt>k</dt><dd>key</dd></div>
+            <div><dt>f</dt><dd>food</dd></div>
+            <div><dt>S</dt><dd>spring</dd></div>
+            <div><dt>w</dt><dd>walker (stompable)</dd></div>
+            <div><dt>x</dt><dd>spiky walker</dd></div>
+            <div><dt>b</dt><dd>bat (stompable)</dd></div>
+            <div><dt>g</dt><dd>spike ball</dd></div>
+          </dl>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <span class="label">ART &amp; SOUND BY KENNEY.NL</span>
+      Sprites, UI and sounds from
+      <a href="https://kenney.nl/assets/pixel-platformer">Kenney's Pixel Platformer</a>
+      and related packs (CC0). Code under the
+      <a href="https://github.com/HilthonTT/platformer.c/blob/main/LICENSE"
+        >MIT license</a
+      >.
+    </footer>
+  </body>
+</html>

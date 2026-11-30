@@ -97,7 +97,7 @@ endif
 
 FORMAT_FILES := $(shell find $(SRC_DIR) $(TEST_DIR) tools -name '*.[ch]' 2>/dev/null)
 
-.PHONY: all run test media social-preview format format-check tidy install uninstall clean distclean help raylib
+.PHONY: all run test media social-preview site format format-check tidy install uninstall clean distclean help raylib
 
 all: $(BIN)
 
@@ -192,6 +192,17 @@ social-preview: $(SOCIAL_OBJS) $(RAYLIB_DEP)
 		$(RAYLIB_LIBS) $(LDLIBS) -o $(SOCIAL_BIN)
 	./$(SOCIAL_BIN) docs/social_preview.png
 
+# Assembles the GitHub Pages site in build/site from site/, the sprite and UI
+# images it draws with, and the screenshots and GIFs in docs/.
+SITE_DIR := build/site
+
+site:
+	rm -rf $(SITE_DIR)
+	mkdir -p $(SITE_DIR)/assets $(SITE_DIR)/media
+	cp -r site/. $(SITE_DIR)/
+	cp -r assets/sprites assets/ui $(SITE_DIR)/assets/
+	cp docs/*.png docs/*.gif $(SITE_DIR)/media/
+
 format:
 	$(CLANG_FORMAT) -i $(FORMAT_FILES)
 
@@ -216,7 +227,7 @@ distclean:
 	rm -rf build
 
 help:
-	@echo "Targets: all run test media social-preview raylib format format-check tidy install uninstall clean distclean help"
+	@echo "Targets: all run test media social-preview site raylib format format-check tidy install uninstall clean distclean help"
 	@echo "Variables: BUILD=debug|release|sanitize CC=<compiler> WERROR=1 PREFIX=<path> CAPTURE=1"
 
 -include $(DEPS)
