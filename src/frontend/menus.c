@@ -392,6 +392,46 @@ static void change_setting(App *app, int item, int step) {
   assets_play(&app->assets, SFX_TOGGLE);
 }
 
+/* Where the value widgets sit in a settings row, as draw_setting_value
+   draws them. */
+static float value_right(Rectangle r) {
+  return r.x + r.width - 28;
+}
+
+static Rectangle volume_bar(Rectangle r) {
+  float mid = r.y + (r.height - 4) / 2;
+  return (Rectangle){value_right(r) - 260, mid - 13, 200, 26};
+}
+
+/* A click on the volume bar sets the volume there; a click on the left half
+   of the character picker steps back. Anything else acts like confirm. */
+static void click_setting(App *app, int i, Rectangle r) {
+  Vector2 m = ui_mouse(app);
+
+  if (i == SETTING_VOLUME) {
+    Rectangle bar = volume_bar(r);
+    if (m.x >= bar.x - 8 && m.x <= bar.x + bar.width + 8) {
+      float f = fminf(1.0f, fmaxf(0.0f, (m.x - bar.x) / bar.width));
+      int v = (int)lroundf(f * SETTINGS_VOLUME_MAX);
+      if (v != app->settings.volume) {
+        app->settings.volume = v;
+        app_apply_settings(app);
+        app_save_settings(app);
+        assets_play(&app->assets, SFX_TOGGLE);
+      }
+      return;
+    }
+  } else if (i == SETTING_SKIN) {
+    float right = value_right(r);
+    if (m.x >= right - 210 && m.x < right - 100) {
+      change_setting(app, i, -1);
+      return;
+    }
+  }
+
+  change_setting(app, i, 0);
+}
+
 static void update_settings(App *app) {
   move_cursor(app, &app->settings_cursor, SETTING_COUNT);
 
@@ -408,10 +448,7 @@ static void update_settings(App *app) {
         app->settings_cursor = i;
       }
       if (ui_clicked(app, r)) {
-        /* The left part of a row steps down, the rest steps up. */
-        bool left = ui_mouse(app).x < r.x + r.width * 0.55f;
-        int step = (i == SETTING_VOLUME || i == SETTING_SKIN) && left ? -1 : 0;
-        change_setting(app, i, step);
+        click_setting(app, i, r);
         return;
       }
     }
@@ -429,13 +466,13 @@ static void draw_setting_value(App *app, int i, Rectangle r, bool selected) {
   const Assets *a = &app->assets;
   const Settings *s = &app->settings;
   Color ink = selected ? UI_INK : UI_TEXT;
-  float right = r.x + r.width - 28;
+  float right = value_right(r);
   float mid = r.y + (r.height - 4) / 2;
   char text[32];
 
   switch (i) {
   case SETTING_VOLUME: {
-    Rectangle bar = {right - 260, mid - 13, 200, 26};
+    Rectangle bar = volume_bar(r);
     ui_bar(a, bar, (float)s->volume / SETTINGS_VOLUME_MAX);
     snprintf(text, sizeof(text), "%d", s->volume);
     ui_text(text, right - (float)ui_text_width(text, 20), mid - 10, 20, ink);

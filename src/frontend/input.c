@@ -113,6 +113,11 @@ bool input_pressed(Action action) {
     return direction_pressed(3, KEYS(KEY_RIGHT, KEY_D),
                              GAMEPAD_BUTTON_LEFT_FACE_RIGHT);
   case ACTION_CONFIRM:
+    /* Alt+Enter toggles fullscreen instead. */
+    if (IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT)) {
+      return any_key_pressed(KEYS(KEY_SPACE, KEY_Z), false) ||
+             pad_pressed(GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+    }
     return any_key_pressed(KEYS(KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_Z),
                            false) ||
            pad_pressed(GAMEPAD_BUTTON_RIGHT_FACE_DOWN);

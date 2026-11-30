@@ -304,7 +304,7 @@ static bool capture_command(const char *command, const char *args) {
       return false;
     }
     progress_record(progress_key(levels_get(level - 1)),
-                    (int)(seconds * 1000.0f), score, gems);
+                    (int)lroundf(seconds * 1000.0f), score, gems);
     return true;
   }
 

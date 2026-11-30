@@ -416,7 +416,8 @@ static void update_overlay(App *app) {
 
   if (input_pressed(ACTION_CONFIRM)) {
     apply_choice(app, items[ps->cursor].choice);
-  } else if (ps->overlay == OVERLAY_PAUSE && input_pressed(ACTION_BACK)) {
+  } else if (ps->overlay == OVERLAY_PAUSE &&
+             (input_pressed(ACTION_BACK) || input_pressed(ACTION_PAUSE))) {
     assets_play(&app->assets, SFX_RESUME);
     ps->overlay = OVERLAY_NONE;
   }
@@ -431,6 +432,9 @@ void play_update(App *app) {
     if (app->screen != SCREEN_PLAY) {
       return;
     }
+  } else if (app->game.status == GAME_WON) {
+    /* The run is recorded when the results appear; pausing or restarting
+       before then would lose it. */
   } else if (input_pressed(ACTION_PAUSE)) {
     ps->overlay = OVERLAY_PAUSE;
     ps->cursor = 0;

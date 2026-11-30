@@ -234,7 +234,12 @@ void render_background(const Assets *assets, Theme theme, View view,
      horizon. */
   float horizon = floorf(view.height * 0.5f +
                          (level_height - view.height - view.y) * 0.15f);
-  float shift = fmodf(view.x * 0.3f, size * (float)columns);
+  float period = size * (float)columns;
+  float shift = fmodf(view.x * 0.3f, period);
+  /* A level narrower than the view is centred with a negative view.x. */
+  if (shift < 0) {
+    shift += period;
+  }
   int across = (int)(view.width / size) + columns + 2;
 
   for (int i = 0; i < across; i++) {
