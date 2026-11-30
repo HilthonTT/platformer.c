@@ -97,10 +97,23 @@ typedef struct {
    static message. */
 bool level_parse(Level *level, const char *text, const char **err);
 
+/* Like level_parse, for a level being edited: a map without a start or a
+   door, or empty, is accepted (start_x and start_y are -1 without a start),
+   and trailing blank rows are kept. */
+bool level_parse_draft(Level *level, const char *text, const char **err);
+
 /* The tile at (x, y). Outside the map the sides are solid walls and the top
    and bottom are open, so the player can jump above the map and fall out of
    it. */
 Tile level_tile(const Level *level, int x, int y);
+
+/* The map character for cell (x, y): the player start, an object, or the
+   tile there, in that order. ' ' outside the map. */
+char level_cell_char(const Level *level, int x, int y);
+
+/* Writes level back as level text that level_parse reads to the same level.
+   Returns false if it does not fit in size bytes. */
+bool level_format(const Level *level, char *out, int size);
 
 bool tile_is_solid(Tile tile);
 

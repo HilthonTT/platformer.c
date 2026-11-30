@@ -217,7 +217,8 @@ static bool parse_cell(Level *level, char c, int x, int y, bool *has_start,
   return add_spawn(level, type, x, y, err);
 }
 
-bool level_parse(Level *level, const char *text, const char **err) {
+static bool parse(Level *level, const char *text, const char **err,
+                  bool draft) {
   static char line[LEVEL_MAX_WIDTH * 4];
   const char *dummy;
   if (err == NULL) {
@@ -293,7 +294,7 @@ bool level_parse(Level *level, const char *text, const char **err) {
       }
     }
 
-    if (!blank || (has_start && level->start_y == level->height - 1)) {
+    if (draft || !blank || (has_start && level->start_y == level->height - 1)) {
       break;
     }
     level->height--;
@@ -309,6 +310,14 @@ bool level_parse(Level *level, const char *text, const char **err) {
          level_tile(level, sx, sy - 1) == TILE_WATER)) {
       level->tiles[sy][sx] = TILE_WATER;
     }
+  }
+
+  if (draft) {
+    if (!has_start) {
+      level->start_x = -1;
+      level->start_y = -1;
+    }
+    return true;
   }
 
   if (level->width == 0 || level->height == 0) {
@@ -327,4 +336,84 @@ bool level_parse(Level *level, const char *text, const char **err) {
   }
 
   return true;
+}
+
+bool level_parse(Level *level, const char *text, const char **err) {
+  return parse(level, text, err, false);
+}
+
+bool level_parse_draft(Level *level, const char *text, const char **err) {
+  return parse(level, text, err, true);
+}
+
+static char tile_char(Tile tile) {
+  switch (tile) {
+  case TILE_GROUND:
+    return '#';
+  case TILE_BLOCK:
+    return 'B';
+  case TILE_PLATFORM:
+    return '=';
+  case TILE_LADDER:
+    return 'H';
+  case TILE_SPIKES:
+    return '^';
+  case TILE_WATER:
+    return '~';
+  case TILE_BOX:
+  case TILE_BOX_EMPTY:
+    return '?';
+  case TILE_LOCK:
+    return 'L';
+  case TILE_STOP:
+    return '!';
+  case TILE_EMPTY:
+    break;
+  }
+  return ' ';
+}
+
+static char spawn_char(SpawnType type) {
+  static const char CHARS[] = "o$+kfScDwxbgMV*";
+  return (int)type >= 0 && (size_t)type < sizeof(CHARS) - 1 ? CHARS[type] : ' ';
+}
+
+char level_cell_char(const Level *level, int x, int y) {
+  if (x < 0 || x >= level->width || y < 0 || y >= level->height) {
+    return ' ';
+  }
+
+  if (x == level->start_x && y == level->start_y) {
+    return 'P';
+  }
+
+  for (int i = 0; i < level->spawn_count; i++) {
+    if (level->spawns[i].x == x && level->spawns[i].y == y) {
+      return spawn_char(level->spawns[i].type);
+    }
+  }
+
+  return tile_char((Tile)level->tiles[y][x]);
+}
+
+bool level_format(const Level *level, char *out, int size) {
+  int len = snprintf(out, (size_t)size, "title: %s\ntheme: %s\n---\n",
+                     level->title, theme_name(level->theme));
+
+  static char row[LEVEL_MAX_WIDTH + 2];
+  for (int y = 0; y < level->height && len >= 0 && len < size; y++) {
+    int n = 0;
+    for (int x = 0; x < level->width; x++) {
+      row[n++] = level_cell_char(level, x, y);
+    }
+    /* Every row is written full width, ending in '.' rather than a space
+       an editor might strip, so the map keeps its width and blank rows. */
+    if (n > 0 && row[n - 1] == ' ') {
+      row[n - 1] = '.';
+    }
+    row[n] = '\0';
+    len += snprintf(out + len, (size_t)(size - len), "%s\n", row);
+  }
+
+  return len >= 0 && len < size;
 }

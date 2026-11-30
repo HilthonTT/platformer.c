@@ -1,4 +1,5 @@
 #include "level.h"
+#include "levels.h"
 #include "test.h"
 
 #include <string.h>
@@ -71,6 +72,79 @@ static void test_theme_names_round_trip(void) {
   }
 }
 
+static bool same_level(const Level *a, const Level *b) {
+  if (strcmp(a->title, b->title) != 0 || a->theme != b->theme ||
+      a->width != b->width || a->height != b->height ||
+      a->start_x != b->start_x || a->start_y != b->start_y ||
+      a->spawn_count != b->spawn_count || a->gem_count != b->gem_count ||
+      a->coin_count != b->coin_count) {
+    return false;
+  }
+  for (int y = 0; y < a->height; y++) {
+    if (memcmp(a->tiles[y], b->tiles[y], (size_t)a->width) != 0) {
+      return false;
+    }
+  }
+  for (int i = 0; i < a->spawn_count; i++) {
+    if (a->spawns[i].type != b->spawns[i].type ||
+        a->spawns[i].x != b->spawns[i].x || a->spawns[i].y != b->spawns[i].y) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static void test_format_round_trips(void) {
+  static Level original;
+  static Level copy;
+  static char text[LEVEL_MAX_WIDTH * LEVEL_MAX_HEIGHT * 2 + 256];
+
+  EXPECT(level_parse(&original,
+                     "title: Edges\n---\n"
+                     "\n"
+                     "P  o   \n"
+                     "\n"
+                     "## ~~ D\n"
+                     "#######\n",
+                     NULL));
+  EXPECT(level_format(&original, text, sizeof(text)));
+  EXPECT(level_parse(&copy, text, NULL));
+  EXPECT(same_level(&original, &copy));
+
+  for (int i = 0; i < levels_count(); i++) {
+    EXPECT(level_parse(&original, levels_get(i), NULL));
+    EXPECT(level_format(&original, text, sizeof(text)));
+    EXPECT(level_parse(&copy, text, NULL));
+    EXPECT(same_level(&original, &copy));
+  }
+
+  char small[8];
+  EXPECT(!level_format(&original, small, sizeof(small)));
+}
+
+static void test_draft_accepts_unfinished_maps(void) {
+  const char *map = "title: WIP\n---\n"
+                    "  o\n"
+                    "####\n"
+                    "\n"
+                    "\n";
+  EXPECT(!level_parse(&level, map, NULL));
+  EXPECT(level_parse_draft(&level, map, NULL));
+  EXPECT_EQ(level.start_x, -1);
+  EXPECT_EQ(level.start_y, -1);
+  EXPECT_EQ(level.width, 4);
+  /* Trailing blank rows stay, so an editor keeps the map's size. */
+  EXPECT_EQ(level.height, 4);
+  EXPECT_EQ(level.coin_count, 1);
+  EXPECT_EQ(level_cell_char(&level, 2, 0), 'o');
+  EXPECT_EQ(level_cell_char(&level, 0, 1), '#');
+  EXPECT_EQ(level_cell_char(&level, 9, 9), ' ');
+
+  /* Real errors still fail. */
+  EXPECT(!level_parse_draft(&level, "---\nPZ\n", NULL));
+  EXPECT(level_parse_draft(&level, "---\n", NULL));
+}
+
 int main(void) {
   RUN_TEST(test_parses_header_and_map);
   RUN_TEST(test_outside_the_map);
@@ -78,6 +152,8 @@ int main(void) {
   RUN_TEST(test_objects_in_water_stay_wet);
   RUN_TEST(test_rejects_bad_levels);
   RUN_TEST(test_theme_names_round_trip);
+  RUN_TEST(test_format_round_trips);
+  RUN_TEST(test_draft_accepts_unfinished_maps);
 
   return TEST_REPORT();
 }
