@@ -26,6 +26,12 @@ A 2D pixel-art platformer written in C11 with [raylib](https://www.raylib.com/).
 | -------------------------------- | ------------------------------------------ |
 | ![Settings](docs/settings.png)   | ![Level complete](docs/level_complete.png) |
 
+## Download
+
+Prebuilt binaries for Windows (x86_64), Linux (x86_64) and macOS (Apple Silicon) are on the [releases page](https://github.com/HilthonTT/platformer.c/releases/latest). Unpack the archive and run `platformer` (`platformer.exe` on Windows). It needs nothing else: the art, sound and levels are built into the program, and it changes nothing on your system except its data folder (see [Playing](#playing)), which holds your settings, progress, ghosts and own levels.
+
+The binaries are built by GitHub Actions from the release tag and are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn the first time you run them. Each release lists SHA-256 checksums, and `gh attestation verify <file> --repo HilthonTT/platformer.c` checks that a file came from this repository's build.
+
 ## Requirements
 
 - A C11 compiler (GCC or Clang; on Windows, MinGW-w64)
