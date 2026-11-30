@@ -481,17 +481,19 @@
         gap: 12px 14px;
         align-items: center;
       }
+      /* Icons are 36px. Size them here: --t is resolved on :root, so a
+         local --s would scale the sheet but not the box. */
       .feature .tile,
-      .feature .char {
-        --s: 2;
-        justify-self: center;
-      }
       .feature .char {
         width: 36px;
         height: 36px;
-        background-size: calc(216px * 1.5) calc(72px * 1.5);
-        background-position: calc(var(--x) * -24px * 1.5)
-          calc(var(--y) * -24px * 1.5);
+        justify-self: center;
+      }
+      .feature .tile {
+        --s: 2;
+      }
+      .feature .char {
+        --s: 1.5;
       }
       .feature h3 {
         margin: 0;
