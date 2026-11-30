@@ -1,0 +1,15 @@
+The sprite sheets in this folder are the packed tilemaps from these packs by
+Kenney (www.kenney.nl), unmodified apart from their file names:
+
+  tiles.png, characters.png, backgrounds.png  Pixel Platformer (1.2)
+  farm.png                                    Pixel Platformer Farm Expansion
+  food.png                                    Pixel Platformer Food Expansion
+  industrial.png                              Pixel Platformer Industrial Expansion
+  blocks_*.png                                Pixel Platformer Blocks
+  prompts.png, prompts_dark.png               Input Prompts Pixel 1-Bit (1.1)
+
+License: Creative Commons Zero (CC0)
+http://creativecommons.org/publicdomain/zero/1.0/
+
+You can use this content for personal, educational, and commercial purposes.
+Support by crediting 'Kenney' or 'www.kenney.nl' (this is not a requirement).

@@ -1,0 +1,693 @@
+#include "play.h"
+
+#include "input.h"
+#include "levels.h"
+#include "render.h"
+#include "ui.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+static const float BANNER_TIME = 3.0f;
+static const float COMPLETE_DELAY = 0.9f;
+/* At most this many simulation steps per frame, so a stall does not make
+   the game run ahead in a burst. */
+static const int MAX_STEPS = 12;
+/* Seconds between footstep sounds while walking. */
+static const float STEP_INTERVAL = 0.27f;
+
+static float view_width(const App *app) {
+  return (float)app->view_width;
+}
+
+static float level_width(const App *app) {
+  return (float)(app->game.level.width * TILE_SIZE);
+}
+
+static float level_height(const App *app) {
+  return (float)(app->game.level.height * TILE_SIZE);
+}
+
+static float random_float(float min, float max) {
+  return min + (max - min) * (float)GetRandomValue(0, 10000) / 10000.0f;
+}
+
+/* ---- Particles and popups ---- */
+
+static void spawn_particles(PlayState *ps, float x, float y, int count,
+                            Color color, float speed, float lift,
+                            float gravity) {
+  for (int i = 0; i < count && ps->particle_count < PARTICLES_MAX; i++) {
+    float angle = random_float(0, 2 * PI);
+    float v = random_float(speed * 0.3f, speed);
+    float life = random_float(0.3f, 0.7f);
+    ps->particles[ps->particle_count++] = (Particle){
+        .pos = {x, y},
+        .vel = {cosf(angle) * v, sinf(angle) * v - lift},
+        .life = life,
+        .max_life = life,
+        .size = random_float(1, 3),
+        .gravity = gravity,
+        .color = color,
+    };
+  }
+}
+
+static Popup *new_popup(PlayState *ps, float x, float y, float duration) {
+  for (int i = 0; i < POPUPS_MAX; i++) {
+    if (!ps->popups[i].active) {
+      ps->popups[i] = (Popup){
+          .active = true,
+          .pos = {x, y},
+          .duration = duration,
+          .sprite = -1,
+      };
+      return &ps->popups[i];
+    }
+  }
+  return NULL;
+}
+
+static void popup_text(PlayState *ps, float x, float y, const char *text) {
+  Popup *p = new_popup(ps, x, y, 0.8f);
+  if (p != NULL) {
+    snprintf(p->text, sizeof(p->text), "%s", text);
+  }
+}
+
+static void popup_sprite(PlayState *ps, float x, float y, Sheet sheet,
+                         int sprite) {
+  Popup *p = new_popup(ps, x, y, 0.5f);
+  if (p != NULL) {
+    p->sheet = sheet;
+    p->sprite = sprite;
+  }
+}
+
+static void update_effects(PlayState *ps, float dt) {
+  int kept = 0;
+  for (int i = 0; i < ps->particle_count; i++) {
+    Particle *p = &ps->particles[i];
+    p->life -= dt;
+    if (p->life <= 0) {
+      continue;
+    }
+    p->vel.y += p->gravity * dt;
+    p->pos.x += p->vel.x * dt;
+    p->pos.y += p->vel.y * dt;
+    ps->particles[kept++] = *p;
+  }
+  ps->particle_count = kept;
+
+  for (int i = 0; i < POPUPS_MAX; i++) {
+    Popup *p = &ps->popups[i];
+    if (p->active) {
+      p->t += dt;
+      p->active = p->t < p->duration;
+    }
+  }
+}
+
+static void draw_effects(const App *app) {
+  const PlayState *ps = &app->play;
+
+  for (int i = 0; i < ps->particle_count; i++) {
+    const Particle *p = &ps->particles[i];
+    Color c = p->color;
+    c.a = (unsigned char)(255.0f * fminf(1.0f, p->life / p->max_life * 2.0f));
+    float s = ceilf(p->size);
+    DrawRectangle((int)p->pos.x, (int)p->pos.y, (int)s, (int)s, c);
+  }
+
+  for (int i = 0; i < POPUPS_MAX; i++) {
+    const Popup *p = &ps->popups[i];
+    if (!p->active) {
+      continue;
+    }
+
+    float k = p->t / p->duration;
+    unsigned char alpha = (unsigned char)(255.0f * fminf(1.0f, 2.0f - 2 * k));
+    if (p->sprite >= 0) {
+      float rise = sinf(k * PI) * 18.0f;
+      assets_draw(&app->assets, p->sheet, p->sprite, p->pos.x - 9,
+                  p->pos.y - 18 - rise, false, (Color){255, 255, 255, alpha});
+    } else {
+      Color c = p->text[0] == '+' ? UI_ACCENT : UI_TEXT;
+      c.a = alpha;
+      ui_text_centered(p->text, p->pos.x, p->pos.y - 12 - k * 14, 10, c);
+    }
+  }
+}
+
+/* ---- Events from the simulation ---- */
+
+static void shake(App *app, float amount) {
+  if (app->settings.screen_shake && amount > app->play.shake) {
+    app->play.shake = amount;
+  }
+}
+
+static void handle_event(App *app, const GameEvent *e) {
+  PlayState *ps = &app->play;
+  const Assets *a = &app->assets;
+  char text[16];
+
+  switch (e->type) {
+  case EVENT_JUMP:
+    assets_play(a, SFX_JUMP);
+    spawn_particles(ps, e->x, e->y, 4, (Color){240, 240, 240, 255}, 30, 10, 0);
+    break;
+  case EVENT_LAND:
+    assets_play(a, SFX_LAND);
+    spawn_particles(ps, e->x, e->y, 6, (Color){230, 225, 220, 255}, 40, 10, 40);
+    break;
+  case EVENT_COIN:
+    assets_play(a, SFX_COIN);
+    spawn_particles(ps, e->x, e->y, 6, (Color){255, 220, 90, 255}, 50, 0, 0);
+    break;
+  case EVENT_GEM:
+    assets_play(a, SFX_GEM);
+    spawn_particles(ps, e->x, e->y, 16, (Color){120, 210, 255, 255}, 80, 0, 0);
+    snprintf(text, sizeof(text), "+%d", SCORE_GEM);
+    popup_text(ps, e->x, e->y, text);
+    break;
+  case EVENT_HEART:
+    assets_play(a, SFX_HEART);
+    spawn_particles(ps, e->x, e->y, 10, (Color){255, 110, 120, 255}, 60, 0, 0);
+    break;
+  case EVENT_KEY:
+    assets_play(a, SFX_KEY);
+    spawn_particles(ps, e->x, e->y, 10, (Color){255, 220, 90, 255}, 60, 0, 0);
+    popup_text(ps, e->x, e->y, "Key!");
+    break;
+  case EVENT_FOOD:
+    assets_play(a, SFX_COIN);
+    spawn_particles(ps, e->x, e->y, 8, (Color){255, 170, 200, 255}, 60, 0, 0);
+    snprintf(text, sizeof(text), "+%d", SCORE_FOOD);
+    popup_text(ps, e->x, e->y, text);
+    break;
+  case EVENT_UNLOCK:
+    assets_play(a, SFX_UNLOCK);
+    spawn_particles(ps, e->x, e->y, 14, (Color){230, 180, 60, 255}, 90, 40,
+                    300);
+    shake(app, 2);
+    break;
+  case EVENT_BOX:
+    assets_play(a, SFX_BOX);
+    popup_sprite(ps, e->x, e->y, SHEET_TILES, SPRITE_COIN);
+    break;
+  case EVENT_STOMP:
+    assets_play(a, SFX_STOMP);
+    spawn_particles(ps, e->x, e->y, 10, (Color){240, 240, 240, 255}, 60, 20,
+                    100);
+    snprintf(text, sizeof(text), "+%d", SCORE_STOMP);
+    popup_text(ps, e->x, e->y, text);
+    shake(app, 2);
+    break;
+  case EVENT_HURT:
+    assets_play(a, SFX_HURT);
+    spawn_particles(ps, e->x, e->y, 12, (Color){255, 90, 90, 255}, 80, 0, 0);
+    shake(app, 4);
+    break;
+  case EVENT_DIE:
+    assets_play(a, SFX_DIE);
+    spawn_particles(ps, e->x, e->y, 24, (Color){255, 90, 90, 255}, 110, 0, 0);
+    shake(app, 6);
+    break;
+  case EVENT_RESPAWN:
+    spawn_particles(ps, e->x, e->y, 16, (Color){255, 255, 255, 255}, 70, 0, 0);
+    break;
+  case EVENT_SPRING:
+    assets_play(a, SFX_SPRING);
+    spawn_particles(ps, e->x, e->y, 6, (Color){255, 255, 255, 255}, 40, 0, 0);
+    break;
+  case EVENT_CHECKPOINT:
+    assets_play(a, SFX_CHECKPOINT);
+    spawn_particles(ps, e->x, e->y - 9, 14, (Color){255, 120, 90, 255}, 70, 0,
+                    0);
+    popup_text(ps, e->x, e->y - 18, "Checkpoint");
+    break;
+  case EVENT_SPLASH:
+    assets_play(a, SFX_SPLASH);
+    spawn_particles(ps, e->x, e->y, 14, (Color){150, 210, 255, 255}, 70, 60,
+                    400);
+    break;
+  case EVENT_WIN:
+    assets_play(a, SFX_DOOR);
+    assets_play(a, SFX_WIN);
+    for (int i = 0; i < 5; i++) {
+      static const Color CONFETTI[] = {
+          {255, 214, 92, 255},  {120, 210, 255, 255}, {255, 120, 160, 255},
+          {120, 230, 140, 255}, {255, 255, 255, 255},
+      };
+      spawn_particles(ps, e->x, e->y, 10, CONFETTI[i], 140, 60, 200);
+    }
+    break;
+  }
+}
+
+/* ---- Camera ---- */
+
+static void camera_target(const App *app, float *x, float *y) {
+  const Player *p = &app->game.player;
+  float vw = view_width(app);
+  float vh = (float)VIEW_HEIGHT;
+
+  *x = p->x + PLAYER_WIDTH / 2.0f + (float)p->facing * 24.0f - vw / 2;
+  *y = p->y + PLAYER_HEIGHT / 2.0f - vh * 0.55f;
+
+  float max_x = level_width(app) - vw;
+  float max_y = level_height(app) - vh;
+  *x = max_x <= 0 ? max_x / 2 : fmaxf(0, fminf(*x, max_x));
+  *y = max_y <= 0 ? max_y : fmaxf(0, fminf(*y, max_y));
+}
+
+void play_snap_camera(App *app) {
+  camera_target(app, &app->play.cam_x, &app->play.cam_y);
+}
+
+static void update_camera(App *app, float dt) {
+  if (app->game.status == GAME_DEAD) {
+    return;
+  }
+
+  float tx;
+  float ty;
+  camera_target(app, &tx, &ty);
+  app->play.cam_x += (tx - app->play.cam_x) * (1.0f - expf(-dt * 7.0f));
+  app->play.cam_y += (ty - app->play.cam_y) * (1.0f - expf(-dt * 5.0f));
+}
+
+/* ---- Starting, menus and the main update ---- */
+
+bool play_start(App *app, int index) {
+  app->level_index = index;
+  const char *text = app_level_text(app);
+  const char *err = "no level";
+
+  if (text == NULL || !level_parse(&app->level, text, &err)) {
+    char message[96];
+    snprintf(message, sizeof(message), "Could not load level: %s", err);
+    app_message(app, message);
+    return false;
+  }
+
+  game_init(&app->game, &app->level);
+  /* A jump held from the menu should not fire at once. */
+  app->game.player.jump_held = true;
+
+  memset(&app->play, 0, sizeof(app->play));
+  app->play.banner = BANNER_TIME;
+  app->screen = SCREEN_PLAY;
+  play_snap_camera(app);
+  return true;
+}
+
+typedef enum {
+  CHOICE_NONE,
+  CHOICE_RESUME,
+  CHOICE_RESTART,
+  CHOICE_NEXT,
+  CHOICE_LEVELS,
+  CHOICE_MENU,
+} Choice;
+
+typedef struct {
+  const char *label;
+  Choice choice;
+} MenuItem;
+
+static int overlay_items(const App *app, MenuItem *items) {
+  int n = 0;
+  if (app->play.overlay == OVERLAY_PAUSE) {
+    items[n++] = (MenuItem){"Resume", CHOICE_RESUME};
+    items[n++] = (MenuItem){"Restart", CHOICE_RESTART};
+    if (app->level_index >= 0) {
+      items[n++] = (MenuItem){"Level select", CHOICE_LEVELS};
+    }
+    items[n++] = (MenuItem){"Main menu", CHOICE_MENU};
+  } else {
+    if (app->level_index >= 0 && app->level_index + 1 < levels_count()) {
+      items[n++] = (MenuItem){"Next level", CHOICE_NEXT};
+    }
+    items[n++] = (MenuItem){"Play again", CHOICE_RESTART};
+    items[n++] =
+        (MenuItem){app->level_index >= 0 ? "Level select" : "Main menu",
+                   app->level_index >= 0 ? CHOICE_LEVELS : CHOICE_MENU};
+  }
+  return n;
+}
+
+/* Overlay buttons, in UI units. */
+static const float BUTTON_WIDTH = 300.0f;
+static const float BUTTON_HEIGHT = 56.0f;
+static const float BUTTON_SPACING = 68.0f;
+
+static Rectangle overlay_panel(const App *app) {
+  float cx = floorf(ui_width(app) / 2);
+  if (app->play.overlay == OVERLAY_PAUSE) {
+    return (Rectangle){cx - 210, 150, 420, 400};
+  }
+  return (Rectangle){cx - 260, 60, 520, 600};
+}
+
+static Rectangle overlay_button(const App *app, int i, int count) {
+  Rectangle panel = overlay_panel(app);
+  float bottom = panel.y + panel.height - 40;
+  float top = bottom - (float)(count - 1) * BUTTON_SPACING - BUTTON_HEIGHT;
+  return (Rectangle){panel.x + (panel.width - BUTTON_WIDTH) / 2,
+                     top + (float)i * BUTTON_SPACING, BUTTON_WIDTH,
+                     BUTTON_HEIGHT};
+}
+
+static void apply_choice(App *app, Choice choice) {
+  assets_play(&app->assets, choice == CHOICE_RESUME ? SFX_RESUME : SFX_SELECT);
+
+  switch (choice) {
+  case CHOICE_RESUME:
+    app->play.overlay = OVERLAY_NONE;
+    break;
+  case CHOICE_RESTART:
+    play_start(app, app->level_index);
+    break;
+  case CHOICE_NEXT:
+    play_start(app, app->level_index + 1);
+    break;
+  case CHOICE_LEVELS:
+    app->levels_cursor = app->level_index;
+    app->screen = SCREEN_LEVELS;
+    break;
+  case CHOICE_MENU:
+    app->screen = SCREEN_MENU;
+    break;
+  case CHOICE_NONE:
+    break;
+  }
+}
+
+static void update_overlay(App *app) {
+  MenuItem items[4];
+  int count = overlay_items(app, items);
+  PlayState *ps = &app->play;
+
+  if (input_pressed(ACTION_UP)) {
+    ps->cursor = (ps->cursor + count - 1) % count;
+    assets_play(&app->assets, SFX_MOVE);
+  }
+  if (input_pressed(ACTION_DOWN)) {
+    ps->cursor = (ps->cursor + 1) % count;
+    assets_play(&app->assets, SFX_MOVE);
+  }
+
+  for (int i = 0; i < count; i++) {
+    Rectangle r = overlay_button(app, i, count);
+    if (CheckCollisionPointRec(ui_mouse(app), r)) {
+      if (ps->cursor != i &&
+          (GetMouseDelta().x != 0 || GetMouseDelta().y != 0)) {
+        ps->cursor = i;
+      }
+      if (ui_clicked(app, r)) {
+        apply_choice(app, items[i].choice);
+        return;
+      }
+    }
+  }
+
+  if (input_pressed(ACTION_CONFIRM)) {
+    apply_choice(app, items[ps->cursor].choice);
+  } else if (ps->overlay == OVERLAY_PAUSE && input_pressed(ACTION_BACK)) {
+    assets_play(&app->assets, SFX_RESUME);
+    ps->overlay = OVERLAY_NONE;
+  }
+}
+
+void play_update(App *app) {
+  PlayState *ps = &app->play;
+  float dt = app->dt;
+
+  if (ps->overlay != OVERLAY_NONE) {
+    update_overlay(app);
+    if (app->screen != SCREEN_PLAY) {
+      return;
+    }
+  } else if (input_pressed(ACTION_PAUSE)) {
+    ps->overlay = OVERLAY_PAUSE;
+    ps->cursor = 0;
+    assets_play(&app->assets, SFX_PAUSE);
+  } else if (input_pressed(ACTION_RESTART)) {
+    play_start(app, app->level_index);
+    return;
+  }
+
+  if (ps->overlay != OVERLAY_PAUSE) {
+    GameInput input =
+        ps->overlay == OVERLAY_NONE ? input_game() : (GameInput){0};
+    ps->accumulator += dt;
+    int steps = 0;
+    while (ps->accumulator >= GAME_DT && steps < MAX_STEPS) {
+      float walked = app->game.player.walk_time;
+      game_step(&app->game, &input);
+      float walking = app->game.player.walk_time;
+      if (walking > 0 &&
+          floorf(walking / STEP_INTERVAL) != floorf(walked / STEP_INTERVAL)) {
+        assets_play_step(&app->assets);
+      }
+      for (int i = 0; i < app->game.event_count; i++) {
+        handle_event(app, &app->game.events[i]);
+      }
+      ps->accumulator -= GAME_DT;
+      steps++;
+    }
+    if (steps == MAX_STEPS) {
+      ps->accumulator = 0;
+    }
+
+    update_effects(ps, dt);
+    update_camera(app, dt);
+    ps->shake = fmaxf(0, ps->shake - dt * 20.0f);
+    ps->banner = fmaxf(0, ps->banner - dt);
+
+    if (app->game.status == GAME_DEAD) {
+      ps->fade =
+          fminf(1.0f, fmaxf(0.0f, (app->game.status_time - 0.75f) * 2.5f));
+    } else {
+      ps->fade = fmaxf(0, ps->fade - dt * 3.0f);
+    }
+
+    if (app->game.status == GAME_WON && ps->overlay == OVERLAY_NONE &&
+        app->game.status_time >= COMPLETE_DELAY) {
+      ps->overlay = OVERLAY_COMPLETE;
+      ps->cursor = 0;
+      ps->new_best = app_record_run(app);
+    }
+  }
+}
+
+/* ---- Drawing ---- */
+
+/* A dark translucent plate behind HUD text, so it reads over any sky. */
+static void hud_plate(float x, float y, float w, float h, float alpha) {
+  DrawRectangleRounded((Rectangle){x, y, w, h}, 0.35f, 4,
+                       (Color){20, 14, 30, (unsigned char)(150.0f * alpha)});
+}
+
+static void draw_hud(const App *app) {
+  const Assets *a = &app->assets;
+  const Game *g = &app->game;
+  char text[64];
+
+  /* Left: hearts, gems and keys, with coins below. */
+  float row =
+      (float)GAME_MAX_HP * 17 + 6 + (float)(g->level.gem_count + g->keys) * 15;
+  snprintf(text, sizeof(text), "%d", g->coins);
+  float coins = 22 + (float)ui_text_width(text, 10);
+  hud_plate(1, 1, fmaxf(row, coins) + 6, 38, 1);
+
+  for (int i = 0; i < GAME_MAX_HP; i++) {
+    assets_draw(a, SHEET_TILES,
+                i < g->player.hp ? SPRITE_HEART_FULL : SPRITE_HEART_EMPTY,
+                4 + (float)i * 17, 2, false, WHITE);
+  }
+
+  float x = 4 + GAME_MAX_HP * 17 + 4;
+  for (int i = 0; i < g->level.gem_count; i++) {
+    bool have = (g->gems & (1u << i)) != 0;
+    assets_draw(a, SHEET_TILES, SPRITE_GEM, x, 2, false,
+                have ? WHITE : (Color){255, 255, 255, 120});
+    x += 15;
+  }
+
+  for (int i = 0; i < g->keys; i++) {
+    assets_draw(a, SHEET_TILES, SPRITE_KEY, x + 2, 2, false, WHITE);
+    x += 15;
+  }
+
+  assets_draw(a, SHEET_TILES, SPRITE_COIN, 4, 20, false, WHITE);
+  ui_text(text, 23, 25, 10, UI_TEXT);
+
+  /* Right: score, and the time under it. */
+  char score[32];
+  char time[32];
+  snprintf(score, sizeof(score), "%06d", g->score);
+  ui_format_time(time, sizeof(time), g->time);
+  bool timer = app->settings.show_timer;
+  float w = (float)ui_text_width(score, 10);
+  if (timer) {
+    w = fmaxf(w, (float)ui_text_width(time, 10));
+  }
+
+  float right = view_width(app) - 6;
+  hud_plate(right - w - 5, 1, w + 10, timer ? 30 : 17, 1);
+  ui_text(score, right - (float)ui_text_width(score, 10), 5, 10, UI_TEXT);
+  if (timer) {
+    ui_text(time, right - (float)ui_text_width(time, 10), 18, 10, UI_ACCENT);
+  }
+}
+
+static void draw_banner(const App *app) {
+  const PlayState *ps = &app->play;
+  if (ps->banner <= 0 || ps->overlay != OVERLAY_NONE) {
+    return;
+  }
+
+  float alpha = fminf(1.0f, ps->banner / 0.5f);
+  Color c = UI_TEXT;
+  Color accent = UI_ACCENT;
+  c.a = (unsigned char)(255.0f * alpha);
+  accent.a = c.a;
+  float cx = view_width(app) / 2;
+  char heading[48];
+
+  if (app->level_index >= 0) {
+    snprintf(heading, sizeof(heading), "LEVEL %d", app->level_index + 1);
+  } else {
+    snprintf(heading, sizeof(heading), "CUSTOM LEVEL");
+  }
+  float bottom = app->level_index == 0 ? 122 : 100;
+  DrawRectangle(0, 50, (int)view_width(app), (int)bottom - 50,
+                (Color){20, 14, 30, (unsigned char)(140.0f * alpha)});
+  ui_text_centered(heading, cx, 58, 10, accent);
+  ui_text_centered(app->level.title, cx, 72, 20, c);
+
+  if (app->level_index == 0 && alpha >= 1.0f) {
+    static const Prompt PROMPTS[] = {PROMPT_MOVE, PROMPT_JUMP, PROMPT_CLIMB,
+                                     PROMPT_PAUSE};
+    static const char *const LABELS[] = {"Move", "Jump", "Climb", "Pause"};
+    float total = 0;
+    for (int i = 0; i < 4; i++) {
+      total += ui_hint_width(PROMPTS[i], LABELS[i], 1, 10) + (i > 0 ? 12 : 0);
+    }
+    float x = floorf(cx - total / 2);
+    for (int i = 0; i < 4; i++) {
+      x += ui_hint(&app->assets, PROMPTS[i], LABELS[i], x, 100, 1, 10, UI_TEXT,
+                   false) +
+           12;
+    }
+  }
+}
+
+/* Coins in the level, counting the one inside each box. */
+static int coin_total(const Level *level) {
+  int total = level->coin_count;
+  for (int y = 0; y < level->height; y++) {
+    for (int x = 0; x < level->width; x++) {
+      total += level->tiles[y][x] == TILE_BOX;
+    }
+  }
+  return total;
+}
+
+static void stat_line(const char *label, const char *value, Rectangle box,
+                      float y) {
+  ui_text(label, box.x + 32, y, 20, UI_INK);
+  ui_text(value, box.x + box.width - 32 - (float)ui_text_width(value, 20), y,
+          20, UI_INK);
+}
+
+void play_draw_ui(App *app) {
+  PlayState *ps = &app->play;
+  if (ps->overlay == OVERLAY_NONE) {
+    return;
+  }
+
+  const Assets *a = &app->assets;
+  const Game *g = &app->game;
+  Rectangle panel = overlay_panel(app);
+  float cx = panel.x + panel.width / 2;
+  char text[64];
+
+  DrawRectangle(-2000, -2000, 6000, 6000, (Color){10, 8, 20, 140});
+  ui_panel(a, panel, UI_PANEL);
+
+  if (ps->overlay == OVERLAY_PAUSE) {
+    ui_text_centered("PAUSED", cx, panel.y + 36, 40, UI_TEXT);
+  } else {
+    ui_text_centered("LEVEL COMPLETE", cx, panel.y + 34, 40, UI_ACCENT);
+
+    for (int i = 0; i < g->level.gem_count; i++) {
+      bool have = (g->gems & (1u << i)) != 0;
+      float gx = cx - (float)g->level.gem_count * 32 + (float)i * 64 + 5;
+      ui_sprite(a, SHEET_TILES, SPRITE_GEM, gx, panel.y + 92, 3,
+                have ? WHITE : (Color){255, 255, 255, 70});
+    }
+
+    Rectangle box = {panel.x + 40, panel.y + 160, panel.width - 80, 196};
+    ui_panel(a, box, UI_PANEL_INSET);
+    float y = box.y + 28;
+    ui_format_time(text, sizeof(text), g->time);
+    stat_line("Time", text, box, y);
+    snprintf(text, sizeof(text), "%d / %d", g->coins, coin_total(&app->level));
+    stat_line("Coins", text, box, y + 36);
+    snprintf(text, sizeof(text), "%d", g->deaths);
+    stat_line("Deaths", text, box, y + 72);
+    snprintf(text, sizeof(text), "%d", g->score);
+    stat_line("Score", text, box, y + 108);
+
+    if (ps->new_best) {
+      float bob = floorf(sinf(app->time * 6.0f) * 2.0f);
+      ui_text_centered("New best!", cx, box.y + box.height + 14 + bob, 20,
+                       UI_ACCENT);
+    }
+  }
+
+  MenuItem items[4];
+  int count = overlay_items(app, items);
+  for (int i = 0; i < count; i++) {
+    ui_button(app, items[i].label, overlay_button(app, i, count),
+              i == ps->cursor);
+  }
+}
+
+void play_draw(App *app) {
+  const PlayState *ps = &app->play;
+  float vw = view_width(app);
+
+  float sx = 0;
+  float sy = 0;
+  if (ps->shake > 0) {
+    sx = random_float(-ps->shake, ps->shake);
+    sy = random_float(-ps->shake, ps->shake);
+  }
+
+  View view = {floorf(ps->cam_x + sx), floorf(ps->cam_y + sy), vw,
+               (float)VIEW_HEIGHT};
+  render_background(&app->assets, app->game.level.theme, view,
+                    level_height(app));
+
+  Camera2D camera = {.target = {view.x, view.y}, .zoom = 1.0f};
+  BeginMode2D(camera);
+  render_world(&app->assets, &app->game, view, app->settings.skin, app->time);
+  draw_effects(app);
+  EndMode2D();
+
+  if (ps->fade > 0) {
+    DrawRectangle(0, 0, (int)vw, VIEW_HEIGHT,
+                  (Color){10, 8, 20, (unsigned char)(ps->fade * 255.0f)});
+  }
+
+  if (ps->overlay == OVERLAY_NONE) {
+    draw_hud(app);
+    draw_banner(app);
+  }
+}

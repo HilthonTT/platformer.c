@@ -1,0 +1,18 @@
+The sound effects in this folder are from these packs by Kenney
+(www.kenney.nl), unmodified:
+
+  back_002, close_001, confirmation_003, confirmation_004, error_004,
+  error_007, glass_001, glass_003, maximize_004, maximize_006, open_001,
+  select_007, toggle_002                        Interface Sounds (1.0)
+  rollover2                                     UI SFX Set
+  chop, doorOpen_1, footstep00-03, metalLatch   RPG Audio
+  slime_000                                     Sci-Fi Sounds (1.0)
+
+License: Creative Commons Zero (CC0)
+http://creativecommons.org/publicdomain/zero/1.0/
+
+You can use this content for personal, educational, and commercial purposes.
+Support by crediting 'Kenney' or 'www.kenney.nl' (this is not a requirement).
+
+The jump, coin, death and splash sounds are not files: the game makes them
+from simple waveforms (see src/frontend/assets.c).

@@ -1,0 +1,129 @@
+#ifndef PLATFORMER_APP_H
+#define PLATFORMER_APP_H
+
+#include "assets.h"
+#include "game.h"
+#include "level.h"
+#include "settings.h"
+
+#include <raylib.h>
+#include <stdbool.h>
+
+enum {
+  /* The game draws into a canvas this many pixels tall (15 tiles), scaled
+     up to fill the window. Its width follows the window's shape. */
+  VIEW_HEIGHT = 270,
+  VIEW_MIN_WIDTH = 360,
+  VIEW_MAX_WIDTH = 640,
+  PATH_MAX_LEN = 512,
+  PARTICLES_MAX = 512,
+  POPUPS_MAX = 48,
+  LEVELS_MAX = 64,
+};
+
+typedef enum {
+  SCREEN_MENU,
+  SCREEN_LEVELS,
+  SCREEN_SETTINGS,
+  SCREEN_PLAY,
+} Screen;
+
+typedef enum {
+  OVERLAY_NONE,
+  OVERLAY_PAUSE,
+  OVERLAY_COMPLETE,
+} Overlay;
+
+typedef struct {
+  Vector2 pos;
+  Vector2 vel;
+  float life;
+  float max_life;
+  float size;
+  float gravity;
+  Color color;
+} Particle;
+
+/* A sprite or a line of text that floats up and fades, such as the coin
+   that pops out of a box. */
+typedef struct {
+  bool active;
+  Vector2 pos;
+  float t;
+  float duration;
+  Sheet sheet;
+  int sprite;
+  char text[16];
+} Popup;
+
+typedef struct {
+  float cam_x;
+  float cam_y;
+  float shake;
+  float accumulator;
+  Overlay overlay;
+  int cursor;
+  /* Seconds the level title stays on screen. */
+  float banner;
+  bool new_best;
+  /* 0 to 1: how far the screen has faded out around a death. */
+  float fade;
+  Particle particles[PARTICLES_MAX];
+  int particle_count;
+  Popup popups[POPUPS_MAX];
+} PlayState;
+
+typedef struct {
+  Assets assets;
+  Settings settings;
+  Screen screen;
+  bool quit;
+  /* Seconds since start, for animation. */
+  float time;
+  /* Seconds since the last frame, capped so a stall does not jump ahead. */
+  float dt;
+
+  RenderTexture2D canvas;
+  int view_width;
+  float scale;
+  Vector2 offset;
+
+  /* The level being played: a built-in one, or one loaded from a file when
+     level_index is -1. */
+  int level_index;
+  char *custom_text;
+  char custom_name[64];
+  Level level;
+  Game game;
+  PlayState play;
+
+  /* The title screen shows the first level scrolling past. */
+  Game demo;
+  float demo_x;
+
+  int menu_cursor;
+  int levels_cursor;
+  int settings_cursor;
+
+  char settings_path[PATH_MAX_LEN];
+  char progress_path[PATH_MAX_LEN];
+  char message[96];
+  float message_time;
+} App;
+
+void app_message(App *app, const char *text);
+
+void app_save_settings(App *app);
+
+void app_apply_settings(App *app);
+
+/* Saves a finished run. Returns true if it set a new best. */
+bool app_record_run(App *app);
+
+/* Whether built-in level index can be played: the first one always, the
+   others once the one before is finished. */
+bool app_level_unlocked(const App *app, int index);
+
+const char *app_level_text(const App *app);
+
+#endif

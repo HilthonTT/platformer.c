@@ -1,0 +1,568 @@
+#include "menus.h"
+
+#include "input.h"
+#include "levels.h"
+#include "play.h"
+#include "progress.h"
+#include "render.h"
+#include "ui.h"
+
+#include <math.h>
+#include <stdio.h>
+
+static const float DEMO_SPEED = 22.0f;
+
+/* Layout of the UI layer, in UI units (UI_HEIGHT tall). */
+static const float BUTTON_WIDTH = 320.0f;
+static const float BUTTON_HEIGHT = 58.0f;
+static const float BUTTON_SPACING = 72.0f;
+static const float FOOTER_Y = UI_HEIGHT - 58.0f;
+static const float HINT_SCALE = 2.0f;
+
+enum {
+  GRID_COLUMNS = 4,
+};
+
+static const float CARD_WIDTH = 200.0f;
+static const float CARD_HEIGHT = 150.0f;
+static const float CARD_GAP = 20.0f;
+static const float GRID_TOP = 150.0f;
+static const float FOOTER_HEIGHT = 84.0f;
+
+static float center_x(const App *app) {
+  return floorf(ui_width(app) / 2);
+}
+
+static bool mouse_moved(void) {
+  Vector2 d = GetMouseDelta();
+  return d.x != 0 || d.y != 0;
+}
+
+static void move_cursor(App *app, int *cursor, int count) {
+  if (input_pressed(ACTION_UP)) {
+    *cursor = (*cursor + count - 1) % count;
+    assets_play(&app->assets, SFX_MOVE);
+  }
+  if (input_pressed(ACTION_DOWN)) {
+    *cursor = (*cursor + 1) % count;
+    assets_play(&app->assets, SFX_MOVE);
+  }
+}
+
+/* Lays hints out in a row centred at the bottom of the screen. */
+static void draw_footer(const App *app, const Prompt *prompts,
+                        const char *const *labels, int count) {
+  const float gap = 36;
+  float total = 0;
+  for (int i = 0; i < count; i++) {
+    total += ui_hint_width(prompts[i], labels[i], HINT_SCALE, 20) +
+             (i > 0 ? gap : 0);
+  }
+
+  DrawRectangle(-2000, (int)(UI_HEIGHT - FOOTER_HEIGHT), 6000,
+                (int)FOOTER_HEIGHT + 2000, (Color){20, 14, 30, 210});
+  float x = center_x(app) - total / 2;
+  for (int i = 0; i < count; i++) {
+    x += ui_hint(&app->assets, prompts[i], labels[i], x, FOOTER_Y, HINT_SCALE,
+                 20, UI_TEXT, false) +
+         gap;
+  }
+}
+
+/* ---- Title screen ---- */
+
+static const char *const MENU_ITEMS[] = {"Play", "Levels", "Settings", "Quit"};
+enum { MENU_COUNT = 4 };
+
+static Rectangle menu_button(const App *app, int i) {
+  return (Rectangle){center_x(app) - BUTTON_WIDTH / 2,
+                     300 + (float)i * BUTTON_SPACING, BUTTON_WIDTH,
+                     BUTTON_HEIGHT};
+}
+
+void menus_init(App *app) {
+  static Level demo_level;
+  if (level_parse(&demo_level, levels_get(0), NULL)) {
+    game_init(&app->demo, &demo_level);
+  }
+  app->demo_x = 0;
+}
+
+/* The first level not finished yet, or the last one. */
+static int next_level(void) {
+  for (int i = 0; i < levels_count(); i++) {
+    if (progress_find(progress_key(levels_get(i))) == NULL) {
+      return i;
+    }
+  }
+  return levels_count() - 1;
+}
+
+static void menu_choose(App *app, int item) {
+  assets_play(&app->assets, SFX_SELECT);
+  switch (item) {
+  case 0:
+    play_start(app, next_level());
+    break;
+  case 1:
+    app->levels_cursor = next_level();
+    app->screen = SCREEN_LEVELS;
+    break;
+  case 2:
+    app->settings_cursor = 0;
+    app->screen = SCREEN_SETTINGS;
+    break;
+  default:
+    app->quit = true;
+    break;
+  }
+}
+
+static void update_title(App *app) {
+  move_cursor(app, &app->menu_cursor, MENU_COUNT);
+
+  for (int i = 0; i < MENU_COUNT; i++) {
+    Rectangle r = menu_button(app, i);
+    if (CheckCollisionPointRec(ui_mouse(app), r)) {
+      if (mouse_moved()) {
+        app->menu_cursor = i;
+      }
+      if (ui_clicked(app, r)) {
+        menu_choose(app, i);
+        return;
+      }
+    }
+  }
+
+  if (input_pressed(ACTION_CONFIRM)) {
+    menu_choose(app, app->menu_cursor);
+  }
+}
+
+static void draw_title(App *app) {
+  const Assets *a = &app->assets;
+  float cx = center_x(app);
+  float bob = floorf(sinf(app->time * 3.0f) * 6.0f);
+  const char *title = "PLATFORMER";
+  float half = (float)ui_text_width(title, 80) / 2;
+
+  ui_text_centered(title, cx, 110, 80, UI_TEXT);
+  ui_text_centered("A little adventure in eight levels", cx, 208, 20, UI_TEXT);
+
+  int sprite = render_skin_sprite(app->settings.skin);
+  int walk = (int)(app->time * 4.0f) % 2;
+  ui_sprite(a, SHEET_CHARACTERS, sprite + walk, cx - half - 120, 100 + bob, 4,
+            WHITE);
+  ui_sprite(a, SHEET_TILES, SPRITE_GEM, cx + half + 36, 110 - bob, 4, WHITE);
+
+  Rectangle first = menu_button(app, 0);
+  ui_panel(a,
+           (Rectangle){first.x - 48, first.y - 30, BUTTON_WIDTH + 96,
+                       BUTTON_SPACING * (MENU_COUNT - 1) + BUTTON_HEIGHT + 60},
+           UI_PANEL);
+  for (int i = 0; i < MENU_COUNT; i++) {
+    ui_button(app, MENU_ITEMS[i], menu_button(app, i), i == app->menu_cursor);
+  }
+
+  ui_text("Art by Kenney (kenney.nl)", 24, UI_HEIGHT - 40, 20, UI_TEXT);
+}
+
+/* ---- Level select ---- */
+
+static Rectangle card_rect(const App *app, int index) {
+  float grid = GRID_COLUMNS * CARD_WIDTH + (GRID_COLUMNS - 1) * CARD_GAP;
+  float left = floorf(center_x(app) - grid / 2);
+  int col = index % GRID_COLUMNS;
+  int row = index / GRID_COLUMNS;
+  return (Rectangle){left + (float)col * (CARD_WIDTH + CARD_GAP),
+                     GRID_TOP + (float)row * (CARD_HEIGHT + CARD_GAP),
+                     CARD_WIDTH, CARD_HEIGHT};
+}
+
+static void choose_level(App *app, int index) {
+  if (!app_level_unlocked(app, index)) {
+    /* The panel under the cards already says why. */
+    assets_play(&app->assets, SFX_ERROR);
+    return;
+  }
+
+  assets_play(&app->assets, SFX_SELECT);
+  play_start(app, index);
+}
+
+static void update_levels(App *app) {
+  int count = levels_count();
+  int *cursor = &app->levels_cursor;
+  int before = *cursor;
+
+  if (input_pressed(ACTION_LEFT) && *cursor > 0) {
+    (*cursor)--;
+  }
+  if (input_pressed(ACTION_RIGHT) && *cursor < count - 1) {
+    (*cursor)++;
+  }
+  if (input_pressed(ACTION_UP) && *cursor >= GRID_COLUMNS) {
+    *cursor -= GRID_COLUMNS;
+  }
+  if (input_pressed(ACTION_DOWN) && *cursor + GRID_COLUMNS < count) {
+    *cursor += GRID_COLUMNS;
+  }
+  if (*cursor != before) {
+    assets_play(&app->assets, SFX_MOVE);
+  }
+
+  for (int i = 0; i < count; i++) {
+    Rectangle r = card_rect(app, i);
+    if (CheckCollisionPointRec(ui_mouse(app), r)) {
+      if (mouse_moved()) {
+        *cursor = i;
+      }
+      if (ui_clicked(app, r)) {
+        choose_level(app, i);
+        return;
+      }
+    }
+  }
+
+  if (input_pressed(ACTION_CONFIRM)) {
+    choose_level(app, *cursor);
+  } else if (input_pressed(ACTION_BACK)) {
+    assets_play(&app->assets, SFX_BACK);
+    app->screen = SCREEN_MENU;
+  }
+}
+
+static bool parse_builtin(int index, Level *out) {
+  return level_parse(out, levels_get(index), NULL);
+}
+
+static float grid_width(void) {
+  return GRID_COLUMNS * CARD_WIDTH + (GRID_COLUMNS - 1) * CARD_GAP;
+}
+
+static void draw_card(App *app, int i) {
+  static Level level;
+  const Assets *a = &app->assets;
+  Rectangle r = card_rect(app, i);
+  bool selected = i == app->levels_cursor;
+  float cx = r.x + r.width / 2;
+
+  if (selected) {
+    r.y -= 6;
+    DrawRectangleRec((Rectangle){r.x - 6, r.y - 6, r.width + 12, r.height + 12},
+                     UI_ACCENT);
+  }
+
+  if (!app_level_unlocked(app, i)) {
+    ui_panel(a, r, UI_PANEL);
+    ui_sprite(a, SHEET_TILES, SPRITE_LOCK, cx - 27, r.y + 26, 3, WHITE);
+    ui_text_centered("Locked", cx, r.y + 100, 20, UI_TEXT);
+    return;
+  }
+
+  ui_panel(a, r, UI_PANEL_INSET);
+  const ProgressRecord *record = progress_find(progress_key(levels_get(i)));
+
+  char number[16];
+  snprintf(number, sizeof(number), "%d", i + 1);
+  ui_text_centered(number, cx, r.y + 16, 40, UI_INK);
+  if (parse_builtin(i, &level)) {
+    ui_text_centered(level.title, cx, r.y + 66, 20, UI_INK);
+  }
+
+  int gems = level.gem_count;
+  for (int g = 0; g < gems; g++) {
+    bool have = record != NULL && (record->gems & (1u << g)) != 0;
+    float gx = cx - (float)gems * 20 + (float)g * 40 + 2;
+    ui_sprite(a, SHEET_TILES, SPRITE_GEM, gx, r.y + 98, 2,
+              have ? WHITE : (Color){92, 62, 40, 90});
+  }
+
+  if (record != NULL) {
+    ui_sprite(a, SHEET_TILES, SPRITE_FLAG, r.x + r.width - 46, r.y + 10, 2,
+              WHITE);
+  }
+}
+
+static void draw_levels(App *app) {
+  const Assets *a = &app->assets;
+  float cx = center_x(app);
+  float grid = grid_width();
+  Rectangle last = card_rect(app, levels_count() - 1);
+  Rectangle info = {cx - grid / 2, last.y + CARD_HEIGHT + 28, grid, 64};
+  Rectangle panel = {cx - grid / 2 - 40, GRID_TOP - 40, grid + 80,
+                     info.y + info.height + 36 - (GRID_TOP - 40)};
+
+  ui_text_centered("SELECT LEVEL", cx, 44, 40, UI_TEXT);
+  ui_panel(a, panel, UI_PANEL);
+  for (int i = 0; i < levels_count(); i++) {
+    draw_card(app, i);
+  }
+
+  /* Details of the selected level. */
+  ui_panel(a, info, UI_PANEL_INSET);
+  int sel = app->levels_cursor;
+  const ProgressRecord *record = progress_find(progress_key(levels_get(sel)));
+  char text[96];
+  if (!app_level_unlocked(app, sel)) {
+    snprintf(text, sizeof(text), "Finish level %d to unlock this one", sel);
+  } else if (record != NULL) {
+    char time[16];
+    ui_format_time(time, sizeof(time), (float)record->best_time_ms / 1000.0f);
+    snprintf(text, sizeof(text), "Best time %s     Best score %d", time,
+             record->best_score);
+  } else {
+    snprintf(text, sizeof(text), "Not finished yet");
+  }
+  ui_text_centered(text, cx, info.y + 22, 20, UI_INK);
+
+  static const Prompt PROMPTS[] = {PROMPT_MOVE, PROMPT_CONFIRM, PROMPT_BACK};
+  static const char *const LABELS[] = {"Choose", "Play", "Back"};
+  draw_footer(app, PROMPTS, LABELS, 3);
+}
+
+/* ---- Settings ---- */
+
+enum {
+  SETTING_VOLUME,
+  SETTING_SKIN,
+  SETTING_FULLSCREEN,
+  SETTING_TIMER,
+  SETTING_SHAKE,
+  SETTING_BACK,
+  SETTING_COUNT,
+};
+
+static const char *const SETTING_NAMES[SETTING_COUNT] = {
+    "Volume", "Character", "Fullscreen", "Show timer", "Screen shake", "Back",
+};
+
+static const char *const SKIN_NAMES[SETTINGS_SKIN_COUNT] = {
+    "Green", "Blue", "Pink", "Yellow", "Beige",
+};
+
+static const float ROW_WIDTH = 560.0f;
+static const float ROW_SPACING = 70.0f;
+
+static Rectangle setting_row(const App *app, int i) {
+  float y = 140 + (float)i * ROW_SPACING + (i == SETTING_BACK ? 16 : 0);
+  float w = i == SETTING_BACK ? BUTTON_WIDTH : ROW_WIDTH;
+  return (Rectangle){center_x(app) - w / 2, y, w, BUTTON_HEIGHT};
+}
+
+/* Changes a setting by step (-1 or 1; 0 means confirm). */
+static void change_setting(App *app, int item, int step) {
+  Settings *s = &app->settings;
+  int dir = step == 0 ? 1 : step;
+
+  switch (item) {
+  case SETTING_VOLUME: {
+    int v = s->volume + dir;
+    if (step == 0) {
+      v = s->volume == SETTINGS_VOLUME_MAX ? 0 : s->volume + 1;
+    }
+    if (v < 0 || v > SETTINGS_VOLUME_MAX) {
+      return;
+    }
+    s->volume = v;
+    break;
+  }
+  case SETTING_SKIN:
+    s->skin = (s->skin + dir + SETTINGS_SKIN_COUNT) % SETTINGS_SKIN_COUNT;
+    break;
+  case SETTING_FULLSCREEN:
+    s->fullscreen = !s->fullscreen;
+    break;
+  case SETTING_TIMER:
+    s->show_timer = !s->show_timer;
+    break;
+  case SETTING_SHAKE:
+    s->screen_shake = !s->screen_shake;
+    break;
+  default:
+    if (step == 0) {
+      assets_play(&app->assets, SFX_BACK);
+      app->screen = SCREEN_MENU;
+    }
+    return;
+  }
+
+  app_apply_settings(app);
+  app_save_settings(app);
+  assets_play(&app->assets, SFX_TOGGLE);
+}
+
+static void update_settings(App *app) {
+  move_cursor(app, &app->settings_cursor, SETTING_COUNT);
+
+  if (input_pressed(ACTION_LEFT)) {
+    change_setting(app, app->settings_cursor, -1);
+  } else if (input_pressed(ACTION_RIGHT)) {
+    change_setting(app, app->settings_cursor, 1);
+  }
+
+  for (int i = 0; i < SETTING_COUNT; i++) {
+    Rectangle r = setting_row(app, i);
+    if (CheckCollisionPointRec(ui_mouse(app), r)) {
+      if (mouse_moved()) {
+        app->settings_cursor = i;
+      }
+      if (ui_clicked(app, r)) {
+        /* The left part of a row steps down, the rest steps up. */
+        bool left = ui_mouse(app).x < r.x + r.width * 0.55f;
+        int step = (i == SETTING_VOLUME || i == SETTING_SKIN) && left ? -1 : 0;
+        change_setting(app, i, step);
+        return;
+      }
+    }
+  }
+
+  if (input_pressed(ACTION_CONFIRM)) {
+    change_setting(app, app->settings_cursor, 0);
+  } else if (input_pressed(ACTION_BACK)) {
+    assets_play(&app->assets, SFX_BACK);
+    app->screen = SCREEN_MENU;
+  }
+}
+
+static void draw_setting_value(App *app, int i, Rectangle r, bool selected) {
+  const Assets *a = &app->assets;
+  const Settings *s = &app->settings;
+  Color ink = selected ? UI_INK : UI_TEXT;
+  float right = r.x + r.width - 28;
+  float mid = r.y + (r.height - 4) / 2;
+  char text[32];
+
+  switch (i) {
+  case SETTING_VOLUME: {
+    Rectangle bar = {right - 260, mid - 13, 200, 26};
+    ui_bar(a, bar, (float)s->volume / SETTINGS_VOLUME_MAX);
+    snprintf(text, sizeof(text), "%d", s->volume);
+    ui_text(text, right - (float)ui_text_width(text, 20), mid - 10, 20, ink);
+    break;
+  }
+  case SETTING_SKIN: {
+    float x = right - 200;
+    ui_icon(a, UI_ARROW_LEFT, x, mid - 10, 1);
+    ui_sprite(a, SHEET_CHARACTERS, render_skin_sprite(s->skin), x + 32,
+              mid - 26, 2, WHITE);
+    ui_text(SKIN_NAMES[s->skin], x + 90, mid - 10, 20, ink);
+    ui_icon(a, UI_ARROW_RIGHT, right - 22, mid - 10, 1);
+    break;
+  }
+  case SETTING_FULLSCREEN:
+  case SETTING_TIMER:
+  case SETTING_SHAKE: {
+    bool on = i == SETTING_FULLSCREEN ? s->fullscreen
+              : i == SETTING_TIMER    ? s->show_timer
+                                      : s->screen_shake;
+    ui_text(on ? "On" : "Off", right - 90, mid - 10, 20, ink);
+    ui_icon(a, on ? UI_CHECK : UI_CROSS, right - 30, mid - 15, 2);
+    break;
+  }
+  default:
+    break;
+  }
+}
+
+static void draw_settings(App *app) {
+  const Assets *a = &app->assets;
+  float cx = center_x(app);
+  ui_text_centered("SETTINGS", cx, 56, 40, UI_TEXT);
+
+  Rectangle first = setting_row(app, 0);
+  Rectangle last = setting_row(app, SETTING_COUNT - 1);
+  ui_panel(a,
+           (Rectangle){first.x - 48, first.y - 30, ROW_WIDTH + 96,
+                       last.y + last.height - first.y + 60},
+           UI_PANEL);
+
+  for (int i = 0; i < SETTING_COUNT; i++) {
+    Rectangle r = setting_row(app, i);
+    bool selected = i == app->settings_cursor;
+    if (i == SETTING_BACK) {
+      ui_button(app, SETTING_NAMES[i], r, selected);
+      continue;
+    }
+
+    ui_button(app, "", r, selected);
+    ui_text(SETTING_NAMES[i], r.x + 28, r.y + (r.height - 4 - 20) / 2, 20,
+            selected ? UI_INK : UI_TEXT);
+    draw_setting_value(app, i, r, selected);
+  }
+
+  static const Prompt PROMPTS[] = {PROMPT_CLIMB, PROMPT_CHANGE, PROMPT_BACK};
+  static const char *const LABELS[] = {"Choose", "Change", "Back"};
+  draw_footer(app, PROMPTS, LABELS, 3);
+}
+
+/* ---- Shared ---- */
+
+static void update_demo(App *app) {
+  static float accumulator = 0;
+  GameInput none = {0};
+  accumulator += app->dt;
+  while (accumulator >= GAME_DT) {
+    game_step(&app->demo, &none);
+    accumulator -= GAME_DT;
+  }
+
+  app->demo_x += app->dt * DEMO_SPEED;
+}
+
+void menus_update(App *app) {
+  update_demo(app);
+
+  switch (app->screen) {
+  case SCREEN_MENU:
+    update_title(app);
+    break;
+  case SCREEN_LEVELS:
+    update_levels(app);
+    break;
+  case SCREEN_SETTINGS:
+    update_settings(app);
+    break;
+  case SCREEN_PLAY:
+    break;
+  }
+}
+
+void menus_draw(App *app) {
+  const Game *demo = &app->demo;
+  float vw = (float)app->view_width;
+  float level_w = (float)(demo->level.width * TILE_SIZE);
+  float level_h = (float)(demo->level.height * TILE_SIZE);
+
+  /* Sweep back and forth across the demo level. */
+  float range = fmaxf(1, level_w - vw);
+  float t = fmodf(app->demo_x, 2 * range);
+  float x = floorf(t < range ? t : 2 * range - t);
+  View view = {x, level_h - VIEW_HEIGHT, vw, (float)VIEW_HEIGHT};
+
+  render_background(&app->assets, demo->level.theme, view, level_h);
+  Camera2D camera = {.target = {view.x, view.y}, .zoom = 1.0f};
+  BeginMode2D(camera);
+  render_world(&app->assets, demo, view, app->settings.skin, app->time);
+  EndMode2D();
+  /* The title screen shows the level off; elsewhere it is dimmed so the
+     menus stand out. */
+  unsigned char dim = app->screen == SCREEN_MENU ? 30 : 160;
+  DrawRectangle(0, 0, (int)vw, VIEW_HEIGHT, (Color){20, 16, 40, dim});
+}
+
+void menus_draw_ui(App *app) {
+  switch (app->screen) {
+  case SCREEN_MENU:
+    draw_title(app);
+    break;
+  case SCREEN_LEVELS:
+    draw_levels(app);
+    break;
+  case SCREEN_SETTINGS:
+    draw_settings(app);
+    break;
+  case SCREEN_PLAY:
+    break;
+  }
+}
