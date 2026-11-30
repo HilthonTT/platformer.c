@@ -8,6 +8,7 @@
 #include "textfile.h"
 #include "ui.h"
 
+#include <ctype.h>
 #include <inttypes.h>
 #include <math.h>
 #include <raylib.h>
@@ -60,19 +61,21 @@ static void data_dir(char *out, size_t size) {
 #endif
 }
 
+#if defined(_WIN32)
+static const char SEP[] = "\\";
+#else
+static const char SEP[] = "/";
+#endif
+
 static void make_paths(App *a) {
   char dir[PATH_MAX_LEN - 32];
   data_dir(dir, sizeof(dir));
-#if defined(_WIN32)
-  const char *sep = "\\";
-#else
-  const char *sep = "/";
-#endif
   snprintf(a->settings_path, sizeof(a->settings_path), "%s%ssettings.txt", dir,
-           sep);
+           SEP);
   snprintf(a->progress_path, sizeof(a->progress_path), "%s%sprogress.txt", dir,
-           sep);
-  snprintf(a->ghosts_dir, sizeof(a->ghosts_dir), "%s%sghosts", dir, sep);
+           SEP);
+  snprintf(a->levels_dir, sizeof(a->levels_dir), "%s%slevels", dir, SEP);
+  snprintf(a->ghosts_dir, sizeof(a->ghosts_dir), "%s%sghosts", dir, SEP);
 }
 
 static void make_data_dir(void) {
@@ -101,58 +104,168 @@ void app_apply_settings(App *a) {
   }
 }
 
-const char *app_level_text(const App *a) {
-  return a->level_index >= 0 ? levels_get(a->level_index) : a->custom_text;
+/* ---- Custom levels ---- */
+
+static void set_custom(App *a, char *text, const char *path) {
+  free(a->custom_text);
+  a->custom_text = text;
+  snprintf(a->custom_path, sizeof(a->custom_path), "%s",
+           path != NULL ? path : "");
 }
 
-bool app_level_unlocked(const App *a, int index) {
-  (void)a;
-  return index == 0 ||
-         progress_find(progress_key(levels_get(index - 1))) != NULL;
+static char *copy_text(const char *text) {
+  size_t len = strlen(text);
+  char *copy = malloc(len + 1);
+  if (copy != NULL) {
+    memcpy(copy, text, len + 1);
+  }
+  return copy;
 }
 
-int app_record_run(App *a) {
-  const char *text = app_level_text(a);
-  ProgressRun run = {
-      .time_ms = (int)lroundf(a->game.time * 1000.0f),
-      .score = a->game.score,
-      .gems = a->game.gems,
-      .deaths = a->game.deaths,
-      .coins = a->game.coins,
-  };
-  int better = progress_record(progress_key(text), &run);
-  if (better < 0) {
-    app_message(a, "Too many levels to remember");
-    return 0;
+bool app_play_text(App *a, const char *text, const char *path) {
+  static Level check;
+  const char *err = "not a level";
+  if (text == NULL || !level_parse(&check, text, &err)) {
+    char message[96];
+    snprintf(message, sizeof(message), "Not a level: %s", err);
+    app_message(a, message);
+    assets_play(&a->assets, SFX_ERROR);
+    return false;
   }
 
-  /* The finish count changes on every run, so always save. */
-  app_save_progress(a);
-  return better;
+  char *copy = copy_text(text);
+  if (copy == NULL) {
+    return false;
+  }
+  set_custom(a, copy, path);
+  return play_start(a, -1);
 }
 
-void app_save_progress(App *a) {
-  if (a->progress_path[0] == '\0') {
+/* Whether path is inside the levels folder. */
+static bool in_levels_dir(const App *a, const char *path) {
+  size_t n = strlen(a->levels_dir);
+  return n > 0 && strncmp(path, a->levels_dir, n) == 0;
+}
+
+bool app_write_level(App *a, const char *path, const char *text) {
+  if (in_levels_dir(a, path)) {
+    make_data_dir();
+    MakeDirectory(a->levels_dir);
+  }
+  if (!textfile_write(path, text)) {
+    app_message(a, "Could not save the level");
+    return false;
+  }
+  return true;
+}
+
+bool app_save_new_level(App *a, const char *text, const char *title, char *out,
+                        int size) {
+  if (a->levels_dir[0] == '\0') {
+    app_message(a, "Levels cannot be saved here");
+    return false;
+  }
+
+  /* A file name from the title: lower case letters, digits and dashes. */
+  char slug[LEVEL_TITLE_MAX];
+  int n = 0;
+  for (const char *c = title; *c != '\0' && n < (int)sizeof(slug) - 1; c++) {
+    if (isalnum((unsigned char)*c)) {
+      slug[n++] = (char)tolower((unsigned char)*c);
+    } else if (n > 0 && slug[n - 1] != '-') {
+      slug[n++] = '-';
+    }
+  }
+  while (n > 0 && slug[n - 1] == '-') {
+    n--;
+  }
+  slug[n] = '\0';
+  if (n == 0) {
+    snprintf(slug, sizeof(slug), "level");
+  }
+
+  for (int i = 1; i < 1000; i++) {
+    if (i == 1) {
+      snprintf(out, (size_t)size, "%s%s%s.txt", a->levels_dir, SEP, slug);
+    } else {
+      snprintf(out, (size_t)size, "%s%s%s-%d.txt", a->levels_dir, SEP, slug, i);
+    }
+    if (!FileExists(out)) {
+      return app_write_level(a, out, text);
+    }
+  }
+
+  app_message(a, "Could not name the level file");
+  return false;
+}
+
+bool app_play_file(App *a, const char *path) {
+  char *text = textfile_read(path, TEXTFILE_MAX);
+  if (text == NULL) {
+    app_message(a, "Could not read that file");
+    assets_play(&a->assets, SFX_ERROR);
+    return false;
+  }
+
+  static Level check;
+  const char *err = "not a level";
+  if (!level_parse(&check, text, &err)) {
+    char message[96];
+    snprintf(message, sizeof(message), "Not a level: %s", err);
+    app_message(a, message);
+    assets_play(&a->assets, SFX_ERROR);
+    free(text);
+    return false;
+  }
+
+  /* Keep a copy in the levels folder, so it shows up under My levels. */
+  char saved[PATH_MAX_LEN];
+  const char *where = path;
+  if (!in_levels_dir(a, path) && a->levels_dir[0] != '\0' &&
+      app_save_new_level(a, text, check.title, saved, sizeof(saved))) {
+    where = saved;
+    app_message(a, "Added to My levels");
+  }
+
+  set_custom(a, text, where);
+  return play_start(a, -1);
+}
+
+static int compare_custom(const void *x, const void *y) {
+  return strcmp(((const CustomLevel *)x)->path, ((const CustomLevel *)y)->path);
+}
+
+void app_scan_custom(App *a) {
+  a->custom_count = 0;
+  if (a->levels_dir[0] == '\0' || !DirectoryExists(a->levels_dir)) {
     return;
   }
 
-  static char out[PROGRESS_TEXT_MAX];
-  make_data_dir();
-  if (!progress_format(out, sizeof(out)) ||
-      !textfile_write(a->progress_path, out)) {
-    app_message(a, "Could not save your progress");
+  FilePathList files = LoadDirectoryFilesEx(a->levels_dir, ".txt", false);
+  static Level level;
+  for (unsigned i = 0; i < files.count && a->custom_count < LEVELS_MAX; i++) {
+    CustomLevel *c = &a->custom_levels[a->custom_count];
+    snprintf(c->path, sizeof(c->path), "%s", files.paths[i]);
+    char *text = textfile_read(c->path, TEXTFILE_MAX);
+    if (text != NULL && level_parse(&level, text, NULL)) {
+      snprintf(c->title, sizeof(c->title), "%s", level.title);
+    } else {
+      snprintf(c->title, sizeof(c->title), "%s (broken)",
+               GetFileNameWithoutExt(c->path));
+    }
+    free(text);
+    a->custom_count++;
   }
+  UnloadDirectoryFiles(files);
+
+  qsort(a->custom_levels, (size_t)a->custom_count, sizeof(CustomLevel),
+        compare_custom);
 }
 
 /* ---- Ghosts ---- */
 
 static void ghost_path(const App *a, char *out, int size) {
-#if defined(_WIN32)
-  const char *sep = "\\";
-#else
-  const char *sep = "/";
-#endif
-  snprintf(out, (size_t)size, "%s%s%016" PRIx64 ".txt", a->ghosts_dir, sep,
+  snprintf(out, (size_t)size, "%s%s%016" PRIx64 ".txt", a->ghosts_dir, SEP,
            progress_key(app_level_text(a)));
 }
 
@@ -202,6 +315,49 @@ void app_reset_progress(App *a) {
     UnloadDirectoryFiles(files);
   }
   app_message(a, "Progress reset");
+}
+
+const char *app_level_text(const App *a) {
+  return a->level_index >= 0 ? levels_get(a->level_index) : a->custom_text;
+}
+
+bool app_level_unlocked(const App *a, int index) {
+  (void)a;
+  return index == 0 ||
+         progress_find(progress_key(levels_get(index - 1))) != NULL;
+}
+
+int app_record_run(App *a) {
+  const char *text = app_level_text(a);
+  ProgressRun run = {
+      .time_ms = (int)lroundf(a->game.time * 1000.0f),
+      .score = a->game.score,
+      .gems = a->game.gems,
+      .deaths = a->game.deaths,
+      .coins = a->game.coins,
+  };
+  int better = progress_record(progress_key(text), &run);
+  if (better < 0) {
+    app_message(a, "Too many levels to remember");
+    return 0;
+  }
+
+  /* The finish count changes on every run, so always save. */
+  app_save_progress(a);
+  return better;
+}
+
+void app_save_progress(App *a) {
+  if (a->progress_path[0] == '\0') {
+    return;
+  }
+
+  static char out[PROGRESS_TEXT_MAX];
+  make_data_dir();
+  if (!progress_format(out, sizeof(out)) ||
+      !textfile_write(a->progress_path, out)) {
+    app_message(a, "Could not save your progress");
+  }
 }
 
 static void load_saved(App *a) {
@@ -260,6 +416,36 @@ static void draw_message(App *a) {
           (Color){255, 255, 255, (unsigned char)(255.0f * alpha)});
 }
 
+/* A level file dropped on the window plays, and is kept under My levels.
+   Ctrl+V on a menu plays a level from the clipboard. */
+static void handle_drops(App *a) {
+  if (IsFileDropped()) {
+    FilePathList files = LoadDroppedFiles();
+    if (files.count > 0) {
+      app_play_file(a, files.paths[0]);
+    }
+    UnloadDroppedFiles(files);
+  }
+
+  bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL) ||
+              IsKeyDown(KEY_LEFT_SUPER) || IsKeyDown(KEY_RIGHT_SUPER);
+  if (ctrl && IsKeyPressed(KEY_V) && a->screen != SCREEN_PLAY) {
+    const char *text = GetClipboardText();
+    static Level check;
+    if (text == NULL || !level_parse(&check, text, NULL)) {
+      app_message(a, "The clipboard does not hold a level");
+      assets_play(&a->assets, SFX_ERROR);
+      return;
+    }
+
+    char saved[PATH_MAX_LEN];
+    bool kept = app_save_new_level(a, text, check.title, saved, sizeof(saved));
+    if (app_play_text(a, text, kept ? saved : NULL) && kept) {
+      app_message(a, "Pasted level added to My levels");
+    }
+  }
+}
+
 static void frame(App *a, bool capturing) {
   (void)capturing;
   layout_canvas(a);
@@ -274,6 +460,8 @@ static void frame(App *a, bool capturing) {
     app_apply_settings(a);
     app_save_settings(a);
   }
+
+  handle_drops(a);
 
   if (a->screen == SCREEN_PLAY) {
     play_update(a);
@@ -370,8 +558,8 @@ static bool parse_args(int argc, char **argv, Options *o) {
 #ifdef PLATFORMER_CAPTURE
 /* Commands for capture scripts that need the game:
      finish LEVEL SECONDS SCORE GEMS   record a finished run (not saved)
-     screen menu|levels|settings|controls
-                                       switch menu screen
+     screen menu|levels|settings|controls|custom
+                                       switch screen
      overlay pause|complete|gameover|lives
                                        show a play overlay, or give the
                                        player lives, for checking layouts */
@@ -408,6 +596,9 @@ static bool capture_command(const char *command, const char *args) {
       app.screen = SCREEN_SETTINGS;
     } else if (strcmp(args, "controls") == 0) {
       app.screen = SCREEN_CONTROLS;
+    } else if (strcmp(args, "custom") == 0) {
+      app_scan_custom(&app);
+      app.screen = SCREEN_CUSTOM;
     } else {
       app.screen = SCREEN_MENU;
     }
@@ -434,6 +625,8 @@ int main(int argc, char **argv) {
       fprintf(stderr, "platformer: %s: %s\n", options.level_file, err);
       return EXIT_FAILURE;
     }
+    snprintf(app.custom_path, sizeof(app.custom_path), "%s",
+             options.level_file);
   }
 
   /* Recordings start from a fresh game and save nothing. */

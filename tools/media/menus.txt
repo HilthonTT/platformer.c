@@ -17,6 +17,8 @@ key escape
 wait 3
 key down
 wait 1
+key down
+wait 1
 key enter
 wait 11
 shot docs/settings.png

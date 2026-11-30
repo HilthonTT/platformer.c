@@ -5,6 +5,7 @@
 #include "play.h"
 #include "progress.h"
 #include "render.h"
+#include "textfile.h"
 #include "ui.h"
 
 #include <math.h>
@@ -67,12 +68,13 @@ static void draw_footer(const App *app, const Prompt *prompts,
 
 /* ---- Title screen ---- */
 
-static const char *const MENU_ITEMS[] = {"Play", "Levels", "Settings", "Quit"};
-enum { MENU_COUNT = 4 };
+static const char *const MENU_ITEMS[] = {"Play", "Levels", "My levels",
+                                         "Settings", "Quit"};
+enum { MENU_COUNT = 5 };
 
 static Rectangle menu_button(const App *app, int i) {
   return (Rectangle){center_x(app) - BUTTON_WIDTH / 2,
-                     300 + (float)i * BUTTON_SPACING, BUTTON_WIDTH,
+                     276 + (float)i * (BUTTON_SPACING - 4), BUTTON_WIDTH,
                      BUTTON_HEIGHT};
 }
 
@@ -105,6 +107,11 @@ static void menu_choose(App *app, int item) {
     app->screen = SCREEN_LEVELS;
     break;
   case 2:
+    app_scan_custom(app);
+    app->custom_cursor = 0;
+    app->screen = SCREEN_CUSTOM;
+    break;
+  case 3:
     app->settings_cursor = 0;
     app->reset_armed = false;
     app->screen = SCREEN_SETTINGS;
@@ -156,10 +163,11 @@ static void draw_title(App *app) {
   ui_sprite(a, SHEET_TILES, SPRITE_GEM, cx + half + 36, 110 - bob, 4, WHITE);
 
   Rectangle first = menu_button(app, 0);
-  ui_panel(a,
-           (Rectangle){first.x - 48, first.y - 30, BUTTON_WIDTH + 96,
-                       BUTTON_SPACING * (MENU_COUNT - 1) + BUTTON_HEIGHT + 60},
-           UI_PANEL);
+  ui_panel(
+      a,
+      (Rectangle){first.x - 48, first.y - 30, BUTTON_WIDTH + 96,
+                  (BUTTON_SPACING - 4) * (MENU_COUNT - 1) + BUTTON_HEIGHT + 60},
+      UI_PANEL);
   for (int i = 0; i < MENU_COUNT; i++) {
     ui_button(app, MENU_ITEMS[i], menu_button(app, i), i == app->menu_cursor);
   }
@@ -880,6 +888,129 @@ static void draw_controls(App *app) {
   draw_footer(app, PROMPTS, LABELS, 4);
 }
 
+/* ---- My levels ---- */
+
+/* One row per level file found. */
+static int custom_rows(const App *app) {
+  return app->custom_count;
+}
+
+static int custom_visible(void) {
+  return (int)((CONTENT_BOTTOM - CONTENT_TOP - 40) / 62.0f);
+}
+
+static int custom_scroll(const App *app) {
+  int visible = custom_visible();
+  int first = app->custom_cursor - visible + 1;
+  int max = custom_rows(app) - visible;
+  if (first < 0) {
+    first = 0;
+  }
+  return first > max && max >= 0 ? max : first;
+}
+
+static Rectangle custom_row(const App *app, int i) {
+  float y = CONTENT_TOP + 40 + (float)(i - custom_scroll(app)) * 62.0f;
+  return (Rectangle){center_x(app) - ROW_WIDTH / 2, y, ROW_WIDTH,
+                     BUTTON_HEIGHT};
+}
+
+static bool custom_row_shown(const App *app, int i) {
+  int first = custom_scroll(app);
+  return i >= first && i < first + custom_visible();
+}
+
+static void choose_custom(App *app, int i) {
+  assets_play(&app->assets, SFX_SELECT);
+  app_play_file(app, app->custom_levels[i].path);
+}
+
+static void update_custom(App *app) {
+  int rows = custom_rows(app);
+  if (input_pressed(ACTION_BACK)) {
+    assets_play(&app->assets, SFX_BACK);
+    app->screen = SCREEN_MENU;
+    return;
+  }
+  if (rows == 0) {
+    return;
+  }
+
+  move_cursor(app, &app->custom_cursor, rows);
+
+  for (int i = 0; i < rows; i++) {
+    Rectangle r = custom_row(app, i);
+    if (!custom_row_shown(app, i) ||
+        !CheckCollisionPointRec(ui_mouse(app), r)) {
+      continue;
+    }
+    if (mouse_moved()) {
+      app->custom_cursor = i;
+    }
+    if (ui_clicked(app, r)) {
+      choose_custom(app, i);
+      return;
+    }
+  }
+
+  float wheel = GetMouseWheelMove();
+  if (wheel != 0) {
+    int c = app->custom_cursor - (int)(wheel > 0 ? 1 : -1);
+    app->custom_cursor = c < 0 ? 0 : c >= rows ? rows - 1 : c;
+  }
+
+  if (input_pressed(ACTION_CONFIRM)) {
+    choose_custom(app, app->custom_cursor);
+  }
+}
+
+static void draw_custom(App *app) {
+  const Assets *a = &app->assets;
+  float cx = center_x(app);
+  ui_text_centered("MY LEVELS", cx, 22, 40, UI_TEXT);
+  ui_text_centered("Drop a level file on the window, or press Ctrl+V to paste "
+                   "one",
+                   cx, 70, 20, UI_TEXT);
+
+  int rows = custom_rows(app);
+  int visible = custom_visible();
+  if (rows == 0) {
+    ui_text_centered("No levels yet: drop a level file here", cx,
+                     CONTENT_TOP + 80, 20, UI_TEXT);
+  } else {
+    int shown = rows < visible ? rows : visible;
+    Rectangle first = custom_row(app, custom_scroll(app));
+    ui_panel(a,
+             (Rectangle){first.x - 40, first.y - 24, ROW_WIDTH + 80,
+                         (float)(shown - 1) * 62.0f + BUTTON_HEIGHT + 48},
+             UI_PANEL);
+
+    for (int i = 0; i < rows; i++) {
+      if (!custom_row_shown(app, i)) {
+        continue;
+      }
+      Rectangle r = custom_row(app, i);
+      bool selected = i == app->custom_cursor;
+      ui_button(app, "", r, selected);
+      Color ink = selected ? UI_INK : UI_TEXT;
+      ui_text(app->custom_levels[i].title, r.x + 28,
+              r.y + (r.height - 4 - 20) / 2, 20, ink);
+    }
+
+    if (custom_scroll(app) > 0) {
+      ui_text_centered("...", cx, first.y - 20, 20, UI_TEXT);
+    }
+    if (custom_scroll(app) + visible < rows) {
+      Rectangle last = custom_row(app, custom_scroll(app) + visible - 1);
+      ui_text_centered("...", cx, last.y + last.height + 2, 20, UI_TEXT);
+    }
+  }
+
+  static const Prompt PROMPTS[] = {PROMPT_CLIMB, PROMPT_CONFIRM, PROMPT_BACK};
+  static const char *const LABELS[] = {"Choose", "Play", "Back"};
+  draw_footer(app, PROMPTS, LABELS, 3);
+}
+
 /* ---- Shared ---- */
 
 static void update_demo(App *app) {
@@ -909,6 +1040,9 @@ void menus_update(App *app) {
     break;
   case SCREEN_CONTROLS:
     update_controls(app);
+    break;
+  case SCREEN_CUSTOM:
+    update_custom(app);
     break;
   case SCREEN_PLAY:
     break;
@@ -951,6 +1085,9 @@ void menus_draw_ui(App *app) {
     break;
   case SCREEN_CONTROLS:
     draw_controls(app);
+    break;
+  case SCREEN_CUSTOM:
+    draw_custom(app);
     break;
   case SCREEN_PLAY:
     break;

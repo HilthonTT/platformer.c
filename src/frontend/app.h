@@ -27,6 +27,8 @@ typedef enum {
   SCREEN_LEVELS,
   SCREEN_SETTINGS,
   SCREEN_CONTROLS,
+  /* The player's own levels, from the levels folder. */
+  SCREEN_CUSTOM,
   SCREEN_PLAY,
 } Screen;
 
@@ -80,6 +82,11 @@ typedef struct {
 } PlayState;
 
 typedef struct {
+  char path[PATH_MAX_LEN];
+  char title[LEVEL_TITLE_MAX];
+} CustomLevel;
+
+typedef struct {
   Assets assets;
   Settings settings;
   Screen screen;
@@ -99,16 +106,14 @@ typedef struct {
   int level_index;
   char *custom_text;
   char custom_name[64];
+  /* The file custom_text came from, or "" if it has none. */
+  char custom_path[PATH_MAX_LEN];
   Level level;
   Game game;
   PlayState play;
 
   /* The title screen shows the first level scrolling past. */
   Game demo;
-
-  /* The best run of the level being played, and the run being recorded. */
-  Ghost ghost_best;
-  Ghost ghost_run;
   float demo_x;
 
   int menu_cursor;
@@ -118,11 +123,22 @@ typedef struct {
   int controls_column;
   /* Waiting for a key or button to bind on the controls screen. */
   bool controls_waiting;
+  int custom_cursor;
   /* Settings' "Reset progress" asks again before it clears anything. */
   bool reset_armed;
 
+  /* The levels folder: the player's own levels, found when the custom
+     screen opens. */
+  CustomLevel custom_levels[LEVELS_MAX];
+  int custom_count;
+
+  /* The best run of the level being played, and the run being recorded. */
+  Ghost ghost_best;
+  Ghost ghost_run;
+
   char settings_path[PATH_MAX_LEN];
   char progress_path[PATH_MAX_LEN];
+  char levels_dir[PATH_MAX_LEN];
   char ghosts_dir[PATH_MAX_LEN];
   char message[96];
   float message_time;
@@ -140,17 +156,36 @@ int app_record_run(App *app);
 /* Writes the progress records to the save file. */
 void app_save_progress(App *app);
 
+/* Whether built-in level index can be played: the first one always, the
+   others once the one before is finished. */
+bool app_level_unlocked(const App *app, int index);
+
+const char *app_level_text(const App *app);
+
+/* Plays text as a custom level. path is the file it came from, or NULL.
+   Returns false, with a message, if it is not a level. */
+bool app_play_text(App *app, const char *text, const char *path);
+
+/* Plays or imports a level file: one outside the levels folder is copied
+   into it first. */
+bool app_play_file(App *app, const char *path);
+
+/* Finds the levels in the levels folder. */
+void app_scan_custom(App *app);
+
+/* Saves text as a new file in the levels folder, named after title. Writes
+   the path into out. Returns false, with a message, if it could not. */
+bool app_save_new_level(App *app, const char *text, const char *title,
+                        char *out, int size);
+
+/* Writes text to path, creating the levels folder if needed. */
+bool app_write_level(App *app, const char *path, const char *text);
+
 /* Loads and saves the ghost of the level being played. */
 void app_load_ghost(App *app);
 void app_save_ghost(App *app);
 
 /* Clears every record and ghost. */
 void app_reset_progress(App *app);
-
-/* Whether built-in level index can be played: the first one always, the
-   others once the one before is finished. */
-bool app_level_unlocked(const App *app, int index);
-
-const char *app_level_text(const App *app);
 
 #endif
