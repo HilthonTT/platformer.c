@@ -1,1 +1,144 @@
 # platformer.c
+
+A 2D pixel-art platformer written in C11 with [raylib](https://www.raylib.com/).
+
+![Playing through the first level](docs/gameplay.gif)
+
+- 8 built-in levels across seven worlds: grassland, desert, snow, farm, candy, factory and castle.
+- Run, jump (hold for a higher jump), climb ladders, swim, and bounce on springs, enemies and moving platforms.
+- Enemies to stomp (walkers and bats) or avoid (spiky walkers and spike balls), plus spikes and bottomless pits.
+- Coins, coin boxes, food, hearts, and keys that open locked gates.
+- Three hidden gems in every level, checkpoints, and a level select that shows the gems you have found and your best time and score.
+- Menus with mouse, keyboard or gamepad, and on-screen button prompts that switch between keyboard and gamepad.
+- Settings for volume, character (five astronauts), fullscreen, the timer and screen shake, saved between runs.
+- Custom levels: they are plain text files you can write in any editor.
+- All the art and sound is built into the program, so it is a single file to run.
+
+| Climbing in Frost Climb                    | Sky Garden                               |
+| ------------------------------------------ | ---------------------------------------- |
+| ![Climbing ladders](docs/ladders.gif)      | ![Sky Garden](docs/screenshot.png)       |
+
+| Main menu                   | Level select                           |
+| --------------------------- | -------------------------------------- |
+| ![Main menu](docs/menu.png) | ![Level select](docs/level_select.png) |
+
+| Settings                         | Level complete                             |
+| -------------------------------- | ------------------------------------------ |
+| ![Settings](docs/settings.png)   | ![Level complete](docs/level_complete.png) |
+
+## Requirements
+
+- A C11 compiler (GCC or Clang; on Windows, MinGW-w64)
+- GNU Make, `curl` and `tar`
+- [raylib](https://www.raylib.com/) 5.5. If `pkg-config` finds an installed raylib it is used; otherwise `make` downloads and builds raylib into `build/deps/`. On Debian/Ubuntu that needs the X11 and OpenGL headers:
+
+  ```sh
+  sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+  ```
+
+- Optional: `clang-format` to format the code
+
+## Building
+
+```sh
+make                  # debug build -> build/debug/platformer
+make BUILD=release    # optimized build -> build/release/platformer
+make BUILD=sanitize   # ASan + UBSan build
+make run              # build and run
+make test             # build and run the unit tests
+```
+
+Use `CC=clang` or `CC=gcc` to pick a compiler and `WERROR=1` to treat warnings as errors. Run `make clean` after switching compilers; `make distclean` also removes the downloaded raylib.
+
+On Windows, build from an [MSYS2](https://www.msys2.org/) MINGW64 shell with `pacman -S make mingw-w64-x86_64-gcc` installed. A MinGW-w64 compiler is detected automatically, and the build goes to `build/<mode>-windows/platformer.exe`.
+
+## Playing
+
+```sh
+make run                                    # open the main menu
+./build/debug/platformer 3                  # start at level 3
+./build/debug/platformer my-level.txt       # play a custom level
+```
+
+Reach the door at the end of each level. Finishing a level unlocks the next one. You have three hearts; you lose one when an enemy or spikes hit you, and all of them if you fall off the map. Touch a checkpoint flag to restart from it instead of from the beginning.
+
+| Keyboard                   | Gamepad          | Action                                  |
+| -------------------------- | ---------------- | --------------------------------------- |
+| arrows / `A` `D`           | d-pad / stick    | run                                     |
+| `Space` / `Z` / `J` / `K`  | A                | jump (hold to jump higher), swim        |
+| up / down, `W` / `S`       | d-pad / stick    | climb ladders (jump to get off); down drops through ledges |
+| `Esc` / `P`                | Start            | pause                                   |
+| `R`                        | Back             | restart the level                       |
+| `F11` / `Alt+Enter`        |                  | toggle fullscreen                       |
+
+Menus work with the mouse, the arrow keys and `Enter`, or a gamepad.
+
+Progress and settings are saved in `~/.local/share/platformer` on Linux (or `$XDG_DATA_HOME/platformer`), `~/Library/Application Support/platformer` on macOS, and `%APPDATA%\platformer` on Windows.
+
+## Custom levels
+
+A level is a text file: a short header, a `---` line, then the map with one character per tile. The built-in levels in [`levels/`](levels) are in the same format and are good examples. The screen shows 15 rows, so a map should be at least 15 rows tall.
+
+```text
+title: My Level
+theme: grass
+---
+                        $
+                       ===
+  P     o o o    ?           w     D
+#####################   ############
+```
+
+`theme` is one of `grass`, `sand`, `snow`, `farm`, `candy`, `factory` or `castle`.
+
+| Character | Meaning                | Character | Meaning                                  |
+| --------- | ---------------------- | --------- | ---------------------------------------- |
+| `#`       | ground                 | `P`       | player start (exactly one)               |
+| `B`       | block                  | `D`       | exit door (at least one)                 |
+| `=`       | one-way platform       | `c`       | checkpoint                               |
+| `H`       | ladder                 | `o`       | coin                                     |
+| `^`       | spikes                 | `$`       | gem (up to 8)                            |
+| `~`       | water                  | `+`       | heart                                    |
+| `?`       | coin box               | `k`       | key                                      |
+| `L`       | locked block (needs a key) | `f`   | food                                     |
+| `!`       | stops moving platforms and spike balls (invisible) | `S` | spring           |
+| `M`       | moving platform, left and right (3 tiles wide) | `w` | walker (can be stomped)  |
+| `V`       | moving platform, up and down   | `x`       | spiky walker (cannot be stomped) |
+| `*`       | decoration             | `b`       | bat (can be stomped)                     |
+| space `.` | empty                  | `g`       | spike ball, moves up and down            |
+
+Moving platforms and spike balls turn around at walls and at `!`. A jump rises about 3 tiles and clears gaps of about 4 tiles.
+
+## Project layout
+
+```text
+src/            the game itself, plain C with no raylib: level parsing,
+                physics and rules, saved progress and settings
+src/frontend/   everything that uses raylib: drawing, sound, input, menus
+src/main.c      window, main loop and command line
+levels/         the built-in levels, embedded into the program at build time
+assets/         sprite sheets, UI images and sounds, also embedded
+tests/          unit tests for everything under src/ except the frontend
+tools/          the capture tool and scripts that record docs/
+docs/           the screenshots and GIFs in this README
+```
+
+`make test` checks the physics and rules, and that every built-in level parses, has keys for its locks, and has its door and gems within jumping reach.
+
+## Screenshots and GIFs
+
+Everything in [`docs/`](docs) is recorded by the game itself:
+
+```sh
+make media
+```
+
+This builds a capture version of the game (`make CAPTURE=1`) and runs each script in [`tools/media/`](tools/media) through it. A script presses keys on given frames at a fixed 30 frames a second and saves screenshots and GIFs, so the recordings come out the same every time. It needs a display, and raylib built by `make` rather than a system copy, since it uses the GIF encoder in raylib's sources.
+
+## Credits
+
+All art and the recorded sound effects are by [Kenney](https://kenney.nl), released under CC0: Pixel Platformer and its Blocks, Farm, Food and Industrial expansions, UI Pack: RPG Expansion, Input Prompts Pixel 1-Bit, Interface Sounds, UI SFX Set, RPG Audio and Sci-Fi Sounds. See the `LICENSE.txt` files in [`assets/`](assets).
+
+## License
+
+The code is under the [MIT License](LICENSE).

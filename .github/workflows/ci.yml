@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.os }} / ${{ matrix.cc }} / ${{ matrix.build }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        cc: [gcc, clang]
+        build: [debug, release, sanitize]
+        include:
+          - os: macos-latest
+            cc: clang
+            build: debug
+          - os: macos-latest
+            cc: clang
+            build: release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install raylib build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libgl1-mesa-dev
+      - name: Build
+        run: make CC=${{ matrix.cc }} BUILD=${{ matrix.build }} WERROR=1
+      - name: Test
+        run: make CC=${{ matrix.cc }} BUILD=${{ matrix.build }} WERROR=1 test
+      - name: Build the capture tool
+        if: runner.os == 'Linux' && matrix.build == 'debug'
+        run: make CC=${{ matrix.cc }} CAPTURE=1 WERROR=1
+
+  windows:
+    name: windows-latest / mingw-gcc / ${{ matrix.build }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [debug, release]
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: make mingw-w64-x86_64-gcc
+      - name: Build
+        run: make CC=gcc BUILD=${{ matrix.build }} WERROR=1
+      - name: Test
+        run: make CC=gcc BUILD=${{ matrix.build }} WERROR=1 test
+
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang-format
+        run: sudo apt-get update && sudo apt-get install -y clang-format
+      - name: Check formatting
+        run: make format-check
