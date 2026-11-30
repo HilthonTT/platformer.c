@@ -82,7 +82,7 @@ static void make_data_dir(void) {
 }
 
 void app_save_settings(App *a) {
-  char text[512];
+  char text[2048];
   if (a->settings_path[0] == '\0') {
     return;
   }
@@ -95,6 +95,7 @@ void app_save_settings(App *a) {
 
 void app_apply_settings(App *a) {
   a->assets.volume = (float)a->settings.volume / (float)SETTINGS_VOLUME_MAX;
+  input_set_bindings(&a->settings);
   if (a->settings.fullscreen != IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE)) {
     ToggleBorderlessWindowed();
   }

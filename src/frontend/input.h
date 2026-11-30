@@ -2,6 +2,7 @@
 #define PLATFORMER_INPUT_H
 
 #include "game.h"
+#include "settings.h"
 
 #include <stdbool.h>
 
@@ -17,11 +18,15 @@ typedef enum {
   ACTION_COUNT,
 } Action;
 
+/* Uses the key and button bindings in settings from now on. */
+void input_set_bindings(const Settings *settings);
+
 /* Call once per frame, dt seconds after the last, before reading input. */
 void input_update(float dt);
 
 /* Whether action was pressed this frame, from the keyboard or a gamepad.
-   Directions repeat while held, for menus. */
+   Directions repeat while held, for menus. Any connected gamepad works; the
+   one used last is read. */
 bool input_pressed(Action action);
 
 /* Whether the gamepad was used more recently than the keyboard or mouse,
@@ -30,5 +35,18 @@ bool input_gamepad_active(void);
 
 /* The held controls for the game. */
 GameInput input_game(void);
+
+/* The current bindings, BIND_NONE where unbound. */
+int input_bound_key(Bind bind, int slot);
+int input_bound_button(Bind bind);
+
+/* The key or gamepad button pressed this frame, or BIND_NONE, for
+   rebinding. */
+int input_key_pressed_any(void);
+int input_button_pressed_any(void);
+
+/* Short names for keys and buttons, such as "SPACE" or "START". */
+void input_key_name(int key, char *out, int size);
+void input_button_name(int button, char *out, int size);
 
 #endif

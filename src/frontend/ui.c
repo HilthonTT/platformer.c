@@ -8,12 +8,7 @@
 /* UI units per canvas pixel. */
 static const float UI_PER_PIXEL = (float)UI_HEIGHT / (float)VIEW_HEIGHT;
 
-/* Prompt icons on the input prompts sheet, up to two per prompt. */
-typedef struct {
-  int keys[2];
-  int pad[2];
-} PromptIcons;
-
+/* Icons on the input prompts sheet. */
 enum {
   KEY_ICON_ESC = 17,
   KEY_ICON_R = 88,
@@ -30,20 +25,15 @@ enum {
   PAD_ICON_START = 617,
   PAD_ICON_SELECT = 616,
   NO_ICON = -1,
+  /* Drawn specially: the sheet's Enter key is two rows tall. */
+  ENTER_ICON = -2,
 };
 
-static const PromptIcons PROMPTS[] = {
-    [PROMPT_CONFIRM] = {{KEY_ICON_ENTER_LEFT, KEY_ICON_ENTER_RIGHT},
-                        {PAD_ICON_A, NO_ICON}},
-    [PROMPT_BACK] = {{KEY_ICON_ESC, NO_ICON}, {PAD_ICON_B, NO_ICON}},
-    [PROMPT_JUMP] = {{KEY_ICON_SPACE, NO_ICON}, {PAD_ICON_A, NO_ICON}},
-    [PROMPT_MOVE] = {{KEY_ICON_LEFT, KEY_ICON_RIGHT}, {PAD_ICON_DPAD, NO_ICON}},
-    [PROMPT_CLIMB] = {{KEY_ICON_UP, KEY_ICON_DOWN}, {PAD_ICON_DPAD, NO_ICON}},
-    [PROMPT_CHANGE] = {{KEY_ICON_LEFT, KEY_ICON_RIGHT},
-                       {PAD_ICON_DPAD, NO_ICON}},
-    [PROMPT_PAUSE] = {{KEY_ICON_ESC, NO_ICON}, {PAD_ICON_START, NO_ICON}},
-    [PROMPT_RESTART] = {{KEY_ICON_R, NO_ICON}, {PAD_ICON_SELECT, NO_ICON}},
-};
+/* One part of a prompt: an icon, or a key name drawn as a key cap. */
+typedef struct {
+  int icon;
+  char text[12];
+} PromptPiece;
 
 /* ---- Text ---- */
 
@@ -96,20 +86,188 @@ void ui_format_time(char *out, int size, float seconds) {
 
 /* ---- Prompts ---- */
 
-static const int *prompt_icons(Prompt prompt) {
-  return input_gamepad_active() ? PROMPTS[prompt].pad : PROMPTS[prompt].keys;
+static PromptPiece key_piece(int key) {
+  PromptPiece p = {.icon = NO_ICON};
+  switch (key) {
+  case KEY_ENTER:
+    p.icon = ENTER_ICON;
+    break;
+  case KEY_ESCAPE:
+    p.icon = KEY_ICON_ESC;
+    break;
+  case KEY_R:
+    p.icon = KEY_ICON_R;
+    break;
+  case KEY_SPACE:
+    p.icon = KEY_ICON_SPACE;
+    break;
+  case KEY_UP:
+    p.icon = KEY_ICON_UP;
+    break;
+  case KEY_DOWN:
+    p.icon = KEY_ICON_DOWN;
+    break;
+  case KEY_LEFT:
+    p.icon = KEY_ICON_LEFT;
+    break;
+  case KEY_RIGHT:
+    p.icon = KEY_ICON_RIGHT;
+    break;
+  default:
+    input_key_name(key, p.text, sizeof(p.text));
+    break;
+  }
+  return p;
+}
+
+static PromptPiece button_piece(int button) {
+  PromptPiece p = {.icon = NO_ICON};
+  switch (button) {
+  case GAMEPAD_BUTTON_RIGHT_FACE_DOWN:
+    p.icon = PAD_ICON_A;
+    break;
+  case GAMEPAD_BUTTON_RIGHT_FACE_RIGHT:
+    p.icon = PAD_ICON_B;
+    break;
+  case GAMEPAD_BUTTON_MIDDLE_RIGHT:
+    p.icon = PAD_ICON_START;
+    break;
+  case GAMEPAD_BUTTON_MIDDLE_LEFT:
+    p.icon = PAD_ICON_SELECT;
+    break;
+  default:
+    input_button_name(button, p.text, sizeof(p.text));
+    break;
+  }
+  return p;
+}
+
+static bool is_dpad(int button) {
+  return button >= GAMEPAD_BUTTON_LEFT_FACE_UP &&
+         button <= GAMEPAD_BUTTON_LEFT_FACE_LEFT;
+}
+
+/* The pieces for prompt with the current bindings. Returns how many. */
+static int prompt_pieces(Prompt prompt, PromptPiece out[2]) {
+  bool pad = input_gamepad_active();
+  Bind pair[2] = {BIND_LEFT, BIND_RIGHT};
+
+  switch (prompt) {
+  case PROMPT_CONFIRM:
+    if (pad) {
+      out[0] = button_piece(GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+      return 1;
+    }
+    out[0] = key_piece(KEY_ENTER);
+    return 1;
+  case PROMPT_BACK:
+    out[0] = pad ? button_piece(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)
+                 : key_piece(KEY_ESCAPE);
+    return 1;
+  case PROMPT_CHANGE:
+    if (pad) {
+      out[0] = (PromptPiece){.icon = PAD_ICON_DPAD};
+      return 1;
+    }
+    out[0] = key_piece(KEY_LEFT);
+    out[1] = key_piece(KEY_RIGHT);
+    return 2;
+  case PROMPT_JUMP:
+  case PROMPT_PAUSE:
+  case PROMPT_RESTART: {
+    Bind b = prompt == PROMPT_JUMP    ? BIND_JUMP
+             : prompt == PROMPT_PAUSE ? BIND_PAUSE
+                                      : BIND_RESTART;
+    out[0] = pad ? button_piece(input_bound_button(b))
+                 : key_piece(input_bound_key(b, 0));
+    return 1;
+  }
+  case PROMPT_CLIMB:
+    pair[0] = BIND_UP;
+    pair[1] = BIND_DOWN;
+    /* fall through */
+  case PROMPT_MOVE:
+    if (pad) {
+      int a = input_bound_button(pair[0]);
+      int b = input_bound_button(pair[1]);
+      if (is_dpad(a) && is_dpad(b)) {
+        out[0] = (PromptPiece){.icon = PAD_ICON_DPAD};
+        return 1;
+      }
+      out[0] = button_piece(a);
+      out[1] = button_piece(b);
+      return 2;
+    }
+    out[0] = key_piece(input_bound_key(pair[0], 0));
+    out[1] = key_piece(input_bound_key(pair[1], 0));
+    return 2;
+  }
+  return 0;
+}
+
+static int cap_text_size(float scale) {
+  return scale >= 2 ? 20 : 10;
+}
+
+static float piece_width(const PromptPiece *p, float scale) {
+  if (p->icon == ENTER_ICON) {
+    return 32 * scale;
+  }
+  if (p->icon != NO_ICON) {
+    return 16 * scale;
+  }
+  return (float)ui_text_width(p->text, cap_text_size(scale)) + 8 * scale;
+}
+
+/* The Enter key, one row tall: the bottom half of the sheet's L-shaped key
+   without the stub of its upper part, closed with a top edge like the other
+   keys have. */
+static void draw_enter(const Assets *assets, float x, float y, float scale,
+                       bool dark) {
+  Texture2D sheet = assets->sheets[dark ? SHEET_PROMPTS_DARK : SHEET_PROMPTS];
+  int columns = sheet.width / 16;
+  int halves[2] = {KEY_ICON_ENTER_LEFT, KEY_ICON_ENTER_RIGHT};
+  for (int i = 0; i < 2; i++) {
+    Rectangle src = {(float)(halves[i] % columns * 16),
+                     (float)(halves[i] / columns * 16) + 1, 16, 15};
+    Rectangle dest = {floorf(x) + (float)i * 16 * scale, floorf(y) + scale,
+                      16 * scale, 15 * scale};
+    DrawTexturePro(sheet, src, dest, (Vector2){0, 0}, 0, WHITE);
+  }
+
+  Color ink = dark ? BLACK : WHITE;
+  DrawRectangleRec(
+      (Rectangle){floorf(x) + 2 * scale, floorf(y) + scale, 28 * scale, scale},
+      ink);
+  DrawRectangleRec(
+      (Rectangle){floorf(x) + scale, floorf(y) + 2 * scale, 30 * scale, scale},
+      ink);
 }
 
 float ui_prompt(const Assets *assets, Prompt prompt, float x, float y,
                 float scale, bool dark) {
-  const int *icons = prompt_icons(prompt);
-  float size = 16 * scale;
+  PromptPiece pieces[2];
+  int count = prompt_pieces(prompt, pieces);
   float w = 0;
 
-  for (int i = 0; i < 2 && icons[i] != NO_ICON; i++) {
-    ui_sprite(assets, dark ? SHEET_PROMPTS_DARK : SHEET_PROMPTS, icons[i],
-              x + w, y, scale, WHITE);
-    w += size;
+  for (int i = 0; i < count; i++) {
+    const PromptPiece *p = &pieces[i];
+    if (p->icon == ENTER_ICON) {
+      draw_enter(assets, x + w, y, scale, dark);
+    } else if (p->icon != NO_ICON) {
+      ui_sprite(assets, dark ? SHEET_PROMPTS_DARK : SHEET_PROMPTS, p->icon,
+                x + w, y, scale, WHITE);
+    } else {
+      int size = cap_text_size(scale);
+      float pw = piece_width(p, scale);
+      Color ink = dark ? (Color){0, 0, 0, 255} : WHITE;
+      Rectangle cap = {x + w + scale, y + scale, pw - 2 * scale, 14 * scale};
+      DrawRectangleRoundedLinesEx(cap, 0.3f, 4, scale, ink);
+      DrawText(p->text, (int)(cap.x + 3 * scale),
+               (int)(cap.y + (cap.height - (float)size) / 2 + scale / 2), size,
+               ink);
+    }
+    w += piece_width(p, scale);
   }
 
   return w;
@@ -117,10 +275,13 @@ float ui_prompt(const Assets *assets, Prompt prompt, float x, float y,
 
 float ui_hint_width(Prompt prompt, const char *label, float scale,
                     int text_size) {
-  const int *icons = prompt_icons(prompt);
-  int count = icons[1] == NO_ICON ? 1 : 2;
-  return (float)count * 16 * scale + 4 * scale +
-         (float)ui_text_width(label, text_size);
+  PromptPiece pieces[2];
+  int count = prompt_pieces(prompt, pieces);
+  float w = 0;
+  for (int i = 0; i < count; i++) {
+    w += piece_width(&pieces[i], scale);
+  }
+  return w + 4 * scale + (float)ui_text_width(label, text_size);
 }
 
 float ui_hint(const Assets *assets, Prompt prompt, const char *label, float x,

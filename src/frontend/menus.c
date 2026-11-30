@@ -9,6 +9,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 static const float DEMO_SPEED = 22.0f;
 
@@ -343,13 +344,15 @@ enum {
   SETTING_FULLSCREEN,
   SETTING_TIMER,
   SETTING_SHAKE,
+  SETTING_CONTROLS,
   SETTING_BACK,
   SETTING_COUNT,
 };
 
 static const char *const SETTING_NAMES[SETTING_COUNT] = {
     "Volume",     "Character",  "Lives",        "Ghost of best run",
-    "Fullscreen", "Show timer", "Screen shake", "Back",
+    "Fullscreen", "Show timer", "Screen shake", "Controls",
+    "Back",
 };
 
 static const char *const SKIN_NAMES[SETTINGS_SKIN_COUNT] = {
@@ -417,6 +420,15 @@ static void change_setting(App *app, int item, int step) {
   case SETTING_SHAKE:
     s->screen_shake = !s->screen_shake;
     break;
+  case SETTING_CONTROLS:
+    if (step == 0) {
+      assets_play(&app->assets, SFX_SELECT);
+      app->controls_cursor = 0;
+      app->controls_column = 0;
+      app->controls_waiting = false;
+      app->screen = SCREEN_CONTROLS;
+    }
+    return;
   default:
     if (step == 0) {
       assets_play(&app->assets, SFX_BACK);
@@ -543,6 +555,9 @@ static void draw_setting_value(App *app, int i, Rectangle r, bool selected) {
     ui_icon(a, on ? UI_CHECK : UI_CROSS, right - 30, mid - 15, 2);
     break;
   }
+  case SETTING_CONTROLS:
+    ui_icon(a, UI_ARROW_RIGHT, right - 22, mid - 10, 1);
+    break;
   default:
     break;
   }
@@ -572,6 +587,236 @@ static void draw_settings(App *app) {
   draw_footer(app, PROMPTS, LABELS, 3);
 }
 
+/* ---- Controls ---- */
+
+enum {
+  CONTROL_DEFAULTS = BIND_COUNT,
+  CONTROL_BACK,
+  CONTROL_COUNT,
+  /* Two keys and a gamepad button per action. */
+  CONTROL_COLUMNS = BIND_KEYS + 1,
+};
+
+static const float CONTROL_WIDTH = 720.0f;
+static const float CELL_WIDTH = 150.0f;
+/* Seconds a rebind waits for a key before giving up. */
+static const float BIND_TIMEOUT = 5.0f;
+static float bind_wait = 0;
+
+static const char *const BIND_LABELS[BIND_COUNT] = {
+    "Left", "Right", "Up / climb", "Down / drop", "Jump", "Pause", "Restart",
+};
+
+static Rectangle control_row(const App *app, int i) {
+  return list_row(app, i, CONTROL_COUNT, CONTROL_WIDTH);
+}
+
+static Rectangle control_cell(Rectangle row, int column) {
+  float right = row.x + row.width - 20;
+  float x = right - (float)(CONTROL_COLUMNS - column) * (CELL_WIDTH + 8);
+  return (Rectangle){x, row.y + 5, CELL_WIDTH, row.height - 14};
+}
+
+/* Binds key to action b's slot, taking it off any other action. */
+static void bind_key(Settings *s, int b, int slot, int key) {
+  for (int other = 0; other < BIND_COUNT; other++) {
+    for (int k = 0; k < BIND_KEYS; k++) {
+      if (s->keys[other][k] == key) {
+        s->keys[other][k] = BIND_NONE;
+      }
+    }
+  }
+  s->keys[b][slot] = key;
+}
+
+static void bind_button(Settings *s, int b, int button) {
+  for (int other = 0; other < BIND_COUNT; other++) {
+    if (s->buttons[other] == button) {
+      s->buttons[other] = BIND_NONE;
+    }
+  }
+  s->buttons[b] = button;
+}
+
+static void controls_changed(App *app) {
+  app_apply_settings(app);
+  app_save_settings(app);
+  assets_play(&app->assets, SFX_TOGGLE);
+}
+
+static void choose_control(App *app) {
+  int row = app->controls_cursor;
+  if (row < BIND_COUNT) {
+    assets_play(&app->assets, SFX_SELECT);
+    app->controls_waiting = true;
+    bind_wait = 0;
+  } else if (row == CONTROL_DEFAULTS) {
+    Settings def = settings_default();
+    memcpy(app->settings.keys, def.keys, sizeof(def.keys));
+    memcpy(app->settings.buttons, def.buttons, sizeof(def.buttons));
+    controls_changed(app);
+    app_message(app, "Controls reset");
+  } else {
+    assets_play(&app->assets, SFX_BACK);
+    app->screen = SCREEN_SETTINGS;
+  }
+}
+
+/* Waits for the key or button to bind, on the frames after the choice. */
+static void update_binding(App *app) {
+  Settings *s = &app->settings;
+  int row = app->controls_cursor;
+  bool pad_column = app->controls_column == BIND_KEYS;
+  bind_wait += app->dt;
+
+  if (pad_column) {
+    int button = input_button_pressed_any();
+    if (button != BIND_NONE) {
+      bind_button(s, row, button);
+      app->controls_waiting = false;
+      controls_changed(app);
+      return;
+    }
+    if (input_key_pressed_any() != BIND_NONE) {
+      app->controls_waiting = false;
+      assets_play(&app->assets, SFX_BACK);
+      return;
+    }
+  } else {
+    int key = input_key_pressed_any();
+    if (key == KEY_DELETE) {
+      s->keys[row][app->controls_column] = BIND_NONE;
+      app->controls_waiting = false;
+      controls_changed(app);
+      return;
+    }
+    if (key != BIND_NONE) {
+      bind_key(s, row, app->controls_column, key);
+      app->controls_waiting = false;
+      controls_changed(app);
+      return;
+    }
+    if (input_button_pressed_any() != BIND_NONE) {
+      app->controls_waiting = false;
+      assets_play(&app->assets, SFX_BACK);
+      return;
+    }
+  }
+
+  if (bind_wait > BIND_TIMEOUT || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
+    app->controls_waiting = false;
+    assets_play(&app->assets, SFX_BACK);
+  }
+}
+
+static void update_controls(App *app) {
+  if (app->controls_waiting) {
+    update_binding(app);
+    return;
+  }
+
+  move_cursor(app, &app->controls_cursor, CONTROL_COUNT);
+  if (input_pressed(ACTION_LEFT) && app->controls_column > 0) {
+    app->controls_column--;
+    assets_play(&app->assets, SFX_MOVE);
+  }
+  if (input_pressed(ACTION_RIGHT) &&
+      app->controls_column < CONTROL_COLUMNS - 1) {
+    app->controls_column++;
+    assets_play(&app->assets, SFX_MOVE);
+  }
+
+  for (int i = 0; i < CONTROL_COUNT; i++) {
+    Rectangle r = control_row(app, i);
+    if (!CheckCollisionPointRec(ui_mouse(app), r)) {
+      continue;
+    }
+    if (mouse_moved()) {
+      app->controls_cursor = i;
+      for (int c = 0; i < BIND_COUNT && c < CONTROL_COLUMNS; c++) {
+        if (CheckCollisionPointRec(ui_mouse(app), control_cell(r, c))) {
+          app->controls_column = c;
+        }
+      }
+    }
+    if (ui_clicked(app, r)) {
+      app->controls_cursor = i;
+      choose_control(app);
+      return;
+    }
+  }
+
+  if (input_pressed(ACTION_CONFIRM)) {
+    choose_control(app);
+  } else if (input_pressed(ACTION_BACK)) {
+    assets_play(&app->assets, SFX_BACK);
+    app->screen = SCREEN_SETTINGS;
+  }
+}
+
+static void draw_controls(App *app) {
+  const Assets *a = &app->assets;
+  float cx = center_x(app);
+  ui_text_centered("CONTROLS", cx, 22, 40, UI_TEXT);
+  draw_list_panel(app, CONTROL_COUNT, CONTROL_WIDTH);
+
+  /* Column headings over the first row. */
+  Rectangle top = control_row(app, 0);
+  static const char *const HEADINGS[CONTROL_COLUMNS] = {"Key", "Other key",
+                                                        "Gamepad"};
+  for (int c = 0; c < CONTROL_COLUMNS; c++) {
+    Rectangle cell = control_cell(top, c);
+    ui_text_centered(HEADINGS[c], cell.x + cell.width / 2, top.y - 22, 10,
+                     UI_DIM);
+  }
+
+  for (int i = 0; i < CONTROL_COUNT; i++) {
+    Rectangle r = control_row(app, i);
+    bool selected = i == app->controls_cursor;
+    if (i >= BIND_COUNT) {
+      ui_button(app, i == CONTROL_DEFAULTS ? "Reset to defaults" : "Back", r,
+                selected);
+      continue;
+    }
+
+    ui_button(app, "", r, selected);
+    Color ink = selected ? UI_INK : UI_TEXT;
+    ui_text(BIND_LABELS[i], r.x + 24, r.y + (r.height - 4 - 20) / 2, 20, ink);
+
+    for (int c = 0; c < CONTROL_COLUMNS; c++) {
+      Rectangle cell = control_cell(r, c);
+      bool here = selected && c == app->controls_column;
+      char name[16];
+      if (here && app->controls_waiting) {
+        snprintf(name, sizeof(name), "%s",
+                 c == BIND_KEYS ? "Press button" : "Press key");
+      } else if (c < BIND_KEYS) {
+        input_key_name(app->settings.keys[i][c], name, sizeof(name));
+      } else {
+        input_button_name(app->settings.buttons[i], name, sizeof(name));
+      }
+      ui_panel(a, cell, here ? UI_PANEL_INSET : UI_PANEL);
+      ui_text_centered(name, cell.x + cell.width / 2,
+                       cell.y + (cell.height - 20) / 2, 20,
+                       here ? UI_INK : UI_TEXT);
+    }
+  }
+
+  if (app->controls_waiting) {
+    static const Prompt PROMPTS[] = {PROMPT_BACK};
+    static const char *const LABELS[] = {
+        "Press the new key  (Delete clears, wait to cancel)"};
+    draw_footer(app, PROMPTS, LABELS, 0);
+    ui_text_centered(LABELS[0], cx, FOOTER_Y, 20, UI_TEXT);
+    return;
+  }
+
+  static const Prompt PROMPTS[] = {PROMPT_CLIMB, PROMPT_CHANGE, PROMPT_CONFIRM,
+                                   PROMPT_BACK};
+  static const char *const LABELS[] = {"Action", "Column", "Rebind", "Back"};
+  draw_footer(app, PROMPTS, LABELS, 4);
+}
+
 /* ---- Shared ---- */
 
 static void update_demo(App *app) {
@@ -598,6 +843,9 @@ void menus_update(App *app) {
     break;
   case SCREEN_SETTINGS:
     update_settings(app);
+    break;
+  case SCREEN_CONTROLS:
+    update_controls(app);
     break;
   case SCREEN_PLAY:
     break;
@@ -637,6 +885,9 @@ void menus_draw_ui(App *app) {
     break;
   case SCREEN_SETTINGS:
     draw_settings(app);
+    break;
+  case SCREEN_CONTROLS:
+    draw_controls(app);
     break;
   case SCREEN_PLAY:
     break;

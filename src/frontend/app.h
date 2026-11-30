@@ -26,6 +26,7 @@ typedef enum {
   SCREEN_MENU,
   SCREEN_LEVELS,
   SCREEN_SETTINGS,
+  SCREEN_CONTROLS,
   SCREEN_PLAY,
 } Screen;
 
@@ -113,6 +114,10 @@ typedef struct {
   int menu_cursor;
   int levels_cursor;
   int settings_cursor;
+  int controls_cursor;
+  int controls_column;
+  /* Waiting for a key or button to bind on the controls screen. */
+  bool controls_waiting;
 
   char settings_path[PATH_MAX_LEN];
   char progress_path[PATH_MAX_LEN];

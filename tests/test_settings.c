@@ -10,8 +10,11 @@ static void test_round_trip(void) {
   s.screen_shake = false;
   s.lives = true;
   s.ghost = false;
+  s.keys[BIND_JUMP][0] = 74;
+  s.keys[BIND_JUMP][1] = BIND_NONE;
+  s.buttons[BIND_PAUSE] = 6;
 
-  char text[256];
+  char text[1024];
   EXPECT(settings_format(&s, text, sizeof(text)));
   Settings back = settings_parse(text);
   EXPECT_EQ(back.volume, 3);
@@ -21,6 +24,25 @@ static void test_round_trip(void) {
   EXPECT(!back.screen_shake);
   EXPECT(back.lives);
   EXPECT(!back.ghost);
+  EXPECT_EQ(back.keys[BIND_JUMP][0], 74);
+  EXPECT_EQ(back.keys[BIND_JUMP][1], BIND_NONE);
+  EXPECT_EQ(back.buttons[BIND_PAUSE], 6);
+  EXPECT_EQ(back.keys[BIND_LEFT][0], s.keys[BIND_LEFT][0]);
+}
+
+static void test_bad_bindings_keep_defaults(void) {
+  Settings def = settings_default();
+  Settings s = settings_parse("key_jump = 32\n"
+                              "key_left = 1 2 3\n"
+                              "key_right = -5 68\n"
+                              "button_jump = 99\n"
+                              "key_up = 87 265   \n");
+  EXPECT_EQ(s.keys[BIND_JUMP][0], def.keys[BIND_JUMP][0]);
+  EXPECT_EQ(s.keys[BIND_LEFT][0], def.keys[BIND_LEFT][0]);
+  EXPECT_EQ(s.keys[BIND_RIGHT][0], def.keys[BIND_RIGHT][0]);
+  EXPECT_EQ(s.buttons[BIND_JUMP], def.buttons[BIND_JUMP]);
+  EXPECT_EQ(s.keys[BIND_UP][0], 87);
+  EXPECT_EQ(s.keys[BIND_UP][1], 265);
 }
 
 static void test_bad_values_keep_defaults(void) {
@@ -46,6 +68,7 @@ int main(void) {
   RUN_TEST(test_round_trip);
   RUN_TEST(test_bad_values_keep_defaults);
   RUN_TEST(test_empty_text_is_default);
+  RUN_TEST(test_bad_bindings_keep_defaults);
 
   return TEST_REPORT();
 }
