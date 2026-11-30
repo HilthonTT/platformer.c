@@ -284,6 +284,18 @@ static void draw_card(App *app, int i) {
   }
 }
 
+/* One line about a finished level's records. */
+static void record_summary(const ProgressRecord *record, char *out, int size) {
+  char time[16];
+  ui_format_time(time, sizeof(time), (float)record->best_time_ms / 1000.0f);
+  int len = snprintf(out, (size_t)size, "Best %s   Score %d   Finished %dx",
+                     time, record->best_score, record->finishes);
+  if (record->fewest_deaths >= 0 && len >= 0 && len < size) {
+    snprintf(out + len, (size_t)(size - len), "   Fewest deaths %d",
+             record->fewest_deaths);
+  }
+}
+
 static void draw_levels(App *app) {
   const Assets *a = &app->assets;
   float cx = center_x(app);
@@ -303,14 +315,11 @@ static void draw_levels(App *app) {
   ui_panel(a, info, UI_PANEL_INSET);
   int sel = app->levels_cursor;
   const ProgressRecord *record = progress_find(progress_key(levels_get(sel)));
-  char text[96];
+  char text[128];
   if (!app_level_unlocked(app, sel)) {
     snprintf(text, sizeof(text), "Finish level %d to unlock this one", sel);
   } else if (record != NULL) {
-    char time[16];
-    ui_format_time(time, sizeof(time), (float)record->best_time_ms / 1000.0f);
-    snprintf(text, sizeof(text), "Best time %s     Best score %d", time,
-             record->best_score);
+    record_summary(record, text, sizeof(text));
   } else {
     snprintf(text, sizeof(text), "Not finished yet");
   }

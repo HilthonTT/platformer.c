@@ -4,7 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
-static const char HEADER[] = "platformer progress 1";
+/* Followed by the version number. */
+static const char HEADER_PREFIX[] = "platformer progress ";
 
 static ProgressRecord records[PROGRESS_MAX];
 static int record_count = 0;
@@ -39,37 +40,52 @@ const ProgressRecord *progress_find(uint64_t key) {
   return find(key);
 }
 
-bool progress_record(uint64_t key, int time_ms, int score, unsigned gems) {
+int progress_record(uint64_t key, const ProgressRun *run) {
   ProgressRecord *record = find(key);
 
   if (record == NULL) {
     if (record_count >= PROGRESS_MAX) {
-      return false;
+      return -1;
     }
 
     records[record_count++] = (ProgressRecord){
         .key = key,
-        .best_time_ms = time_ms,
-        .best_score = score,
-        .gems = gems,
+        .best_time_ms = run->time_ms,
+        .best_score = run->score,
+        .gems = run->gems,
+        .finishes = 1,
+        .fewest_deaths = run->deaths,
+        .most_coins = run->coins,
     };
-    return true;
+    return PROGRESS_FIRST | PROGRESS_BEST_TIME | PROGRESS_BEST_SCORE |
+           PROGRESS_NEW_GEM | PROGRESS_FEWEST_DEATHS | PROGRESS_MOST_COINS;
   }
 
-  bool better = false;
-  if (time_ms < record->best_time_ms) {
-    record->best_time_ms = time_ms;
-    better = true;
+  int better = 0;
+  record->finishes++;
+  if (run->time_ms < record->best_time_ms) {
+    record->best_time_ms = run->time_ms;
+    better |= PROGRESS_BEST_TIME;
   }
 
-  if (score > record->best_score) {
-    record->best_score = score;
-    better = true;
+  if (run->score > record->best_score) {
+    record->best_score = run->score;
+    better |= PROGRESS_BEST_SCORE;
   }
 
-  if ((gems & ~record->gems) != 0) {
-    record->gems |= gems;
-    better = true;
+  if ((run->gems & ~record->gems) != 0) {
+    record->gems |= run->gems;
+    better |= PROGRESS_NEW_GEM;
+  }
+
+  if (record->fewest_deaths < 0 || run->deaths < record->fewest_deaths) {
+    record->fewest_deaths = run->deaths;
+    better |= PROGRESS_FEWEST_DEATHS;
+  }
+
+  if (run->coins > record->most_coins) {
+    record->most_coins = run->coins;
+    better |= PROGRESS_MOST_COINS;
   }
 
   return better;
@@ -86,10 +102,15 @@ void progress_clear(void) {
 bool progress_parse(const char *text) {
   progress_clear();
 
-  size_t header_len = strlen(HEADER);
-  if (strncmp(text, HEADER, header_len) != 0 ||
-      (text[header_len] != '\n' && text[header_len] != '\r' &&
-       text[header_len] != '\0')) {
+  int version = 0;
+  size_t header_len = strlen(HEADER_PREFIX);
+  if (strncmp(text, HEADER_PREFIX, header_len) == 0 &&
+      (text[header_len] == '1' || text[header_len] == '2') &&
+      (text[header_len + 1] == '\n' || text[header_len + 1] == '\r' ||
+       text[header_len + 1] == '\0')) {
+    version = text[header_len] - '0';
+  }
+  if (version == 0) {
     return false;
   }
 
@@ -97,14 +118,20 @@ bool progress_parse(const char *text) {
   while (line != NULL && record_count < PROGRESS_MAX) {
     line++;
 
-    uint64_t key;
-    int time_ms;
-    int score;
-    unsigned gems;
-    if (sscanf(line, "%" SCNx64 " %d %d %u", &key, &time_ms, &score, &gems) ==
-            4 &&
-        time_ms >= 0 && score >= 0 && find(key) == NULL) {
-      records[record_count++] = (ProgressRecord){key, time_ms, score, gems};
+    ProgressRecord r = {.finishes = 1, .fewest_deaths = -1, .most_coins = -1};
+    bool ok;
+    if (version == 1) {
+      ok = sscanf(line, "%" SCNx64 " %d %d %u", &r.key, &r.best_time_ms,
+                  &r.best_score, &r.gems) == 4;
+    } else {
+      ok = sscanf(line, "%" SCNx64 " %d %d %u %d %d %d", &r.key,
+                  &r.best_time_ms, &r.best_score, &r.gems, &r.finishes,
+                  &r.fewest_deaths, &r.most_coins) == 7 &&
+           r.finishes >= 1 && r.fewest_deaths >= -1 && r.most_coins >= -1;
+    }
+
+    if (ok && r.best_time_ms >= 0 && r.best_score >= 0 && find(r.key) == NULL) {
+      records[record_count++] = r;
     }
 
     line = strchr(line, '\n');
@@ -114,13 +141,14 @@ bool progress_parse(const char *text) {
 }
 
 bool progress_format(char *out, int size) {
-  int len = snprintf(out, (size_t)size, "%s\n", HEADER);
+  int len = snprintf(out, (size_t)size, "%s2\n", HEADER_PREFIX);
 
   for (int i = 0; i < record_count && len >= 0 && len < size; i++) {
     const ProgressRecord *r = &records[i];
-    len +=
-        snprintf(out + len, (size_t)(size - len), "%016" PRIx64 " %d %d %u\n",
-                 r->key, r->best_time_ms, r->best_score, r->gems);
+    len += snprintf(out + len, (size_t)(size - len),
+                    "%016" PRIx64 " %d %d %u %d %d %d\n", r->key,
+                    r->best_time_ms, r->best_score, r->gems, r->finishes,
+                    r->fewest_deaths, r->most_coins);
   }
 
   return len >= 0 && len < size;

@@ -66,7 +66,8 @@ typedef struct {
   int cursor;
   /* Seconds the level title stays on screen. */
   float banner;
-  bool new_best;
+  /* PROGRESS_ bits from the run just finished. */
+  int new_best;
   /* 0 to 1: how far the screen has faded out around a death. */
   float fade;
   Particle particles[PARTICLES_MAX];
@@ -118,8 +119,11 @@ void app_save_settings(App *app);
 
 void app_apply_settings(App *app);
 
-/* Saves a finished run. Returns true if it set a new best. */
-bool app_record_run(App *app);
+/* Saves a finished run. Returns the PROGRESS_ bits for what it improved. */
+int app_record_run(App *app);
+
+/* Writes the progress records to the save file. */
+void app_save_progress(App *app);
 
 /* Whether built-in level index can be played: the first one always, the
    others once the one before is finished. */

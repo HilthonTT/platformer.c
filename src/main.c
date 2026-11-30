@@ -108,22 +108,37 @@ bool app_level_unlocked(const App *a, int index) {
          progress_find(progress_key(levels_get(index - 1))) != NULL;
 }
 
-bool app_record_run(App *a) {
+int app_record_run(App *a) {
   const char *text = app_level_text(a);
-  int time_ms = (int)lroundf(a->game.time * 1000.0f);
-  bool better =
-      progress_record(progress_key(text), time_ms, a->game.score, a->game.gems);
-
-  if (better && a->progress_path[0] != '\0') {
-    static char out[PROGRESS_TEXT_MAX];
-    make_data_dir();
-    if (!progress_format(out, sizeof(out)) ||
-        !textfile_write(a->progress_path, out)) {
-      app_message(a, "Could not save your progress");
-    }
+  ProgressRun run = {
+      .time_ms = (int)lroundf(a->game.time * 1000.0f),
+      .score = a->game.score,
+      .gems = a->game.gems,
+      .deaths = a->game.deaths,
+      .coins = a->game.coins,
+  };
+  int better = progress_record(progress_key(text), &run);
+  if (better < 0) {
+    app_message(a, "Too many levels to remember");
+    return 0;
   }
 
+  /* The finish count changes on every run, so always save. */
+  app_save_progress(a);
   return better;
+}
+
+void app_save_progress(App *a) {
+  if (a->progress_path[0] == '\0') {
+    return;
+  }
+
+  static char out[PROGRESS_TEXT_MAX];
+  make_data_dir();
+  if (!progress_format(out, sizeof(out)) ||
+      !textfile_write(a->progress_path, out)) {
+    app_message(a, "Could not save your progress");
+  }
 }
 
 static void load_saved(App *a) {
@@ -303,8 +318,8 @@ static bool capture_command(const char *command, const char *args) {
         levels_get(level - 1) == NULL) {
       return false;
     }
-    progress_record(progress_key(levels_get(level - 1)),
-                    (int)lroundf(seconds * 1000.0f), score, gems);
+    ProgressRun run = {(int)lroundf(seconds * 1000.0f), score, gems, 0, 0};
+    progress_record(progress_key(levels_get(level - 1)), &run);
     return true;
   }
 

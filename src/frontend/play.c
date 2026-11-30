@@ -2,6 +2,7 @@
 
 #include "input.h"
 #include "levels.h"
+#include "progress.h"
 #include "render.h"
 #include "ui.h"
 
@@ -640,9 +641,14 @@ static int coin_total(const Level *level) {
   return total;
 }
 
+/* A line of the results; a record is marked with a star. */
 static void stat_line(const char *label, const char *value, Rectangle box,
-                      float y) {
+                      float y, bool record) {
   ui_text(label, box.x + 32, y, 20, UI_INK);
+  if (record) {
+    ui_text("*", box.x + 40 + (float)ui_text_width(label, 20), y, 20,
+            (Color){200, 120, 20, 255});
+  }
   ui_text(value, box.x + box.width - 32 - (float)ui_text_width(value, 20), y,
           20, UI_INK);
 }
@@ -683,16 +689,22 @@ void play_draw_ui(App *app) {
     Rectangle box = {panel.x + 40, panel.y + 160, panel.width - 80, 196};
     ui_panel(a, box, UI_PANEL_INSET);
     float y = box.y + 28;
+    bool first = (ps->new_best & PROGRESS_FIRST) != 0;
     ui_format_time(text, sizeof(text), g->time);
-    stat_line("Time", text, box, y);
+    stat_line("Time", text, box, y,
+              !first && (ps->new_best & PROGRESS_BEST_TIME));
     snprintf(text, sizeof(text), "%d / %d", g->coins, coin_total(&app->level));
-    stat_line("Coins", text, box, y + 36);
+    stat_line("Coins", text, box, y + 36,
+              !first && (ps->new_best & PROGRESS_MOST_COINS));
     snprintf(text, sizeof(text), "%d", g->deaths);
-    stat_line("Deaths", text, box, y + 72);
+    stat_line("Deaths", text, box, y + 72,
+              !first && (ps->new_best & PROGRESS_FEWEST_DEATHS));
     snprintf(text, sizeof(text), "%d", g->score);
-    stat_line("Score", text, box, y + 108);
+    stat_line("Score", text, box, y + 108,
+              !first && (ps->new_best & PROGRESS_BEST_SCORE));
 
-    if (ps->new_best) {
+    if (!first && (ps->new_best & (PROGRESS_BEST_TIME | PROGRESS_BEST_SCORE |
+                                   PROGRESS_NEW_GEM)) != 0) {
       float bob = floorf(sinf(app->time * 6.0f) * 2.0f);
       ui_text_centered("New best!", cx, box.y + box.height + 14 + bob, 20,
                        UI_ACCENT);
