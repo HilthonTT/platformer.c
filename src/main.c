@@ -145,7 +145,8 @@ bool app_play_text(App *a, const char *text, const char *path) {
 /* Whether path is inside the levels folder. */
 static bool in_levels_dir(const App *a, const char *path) {
   size_t n = strlen(a->levels_dir);
-  return n > 0 && strncmp(path, a->levels_dir, n) == 0;
+  return n > 0 && strncmp(path, a->levels_dir, n) == 0 &&
+         (path[n] == '/' || path[n] == '\\' || path[n] == '\0');
 }
 
 bool app_write_level(App *a, const char *path, const char *text) {
@@ -232,8 +233,8 @@ bool app_play_file(App *a, const char *path) {
   return play_start(a, -1);
 }
 
-static int compare_custom(const void *x, const void *y) {
-  return strcmp(((const CustomLevel *)x)->path, ((const CustomLevel *)y)->path);
+static int compare_paths(const void *x, const void *y) {
+  return strcmp(*(char *const *)x, *(char *const *)y);
 }
 
 void app_scan_custom(App *a) {
@@ -243,6 +244,12 @@ void app_scan_custom(App *a) {
   }
 
   FilePathList files = LoadDirectoryFilesEx(a->levels_dir, ".txt", false);
+  /* Sorted before any are left out, so which ones show does not depend on
+     the order the system lists them in. */
+  qsort(files.paths, files.count, sizeof(files.paths[0]), compare_paths);
+  if (files.count > LEVELS_MAX) {
+    app_message(a, "Too many levels: only the first ones are shown");
+  }
   static Level level;
   for (unsigned i = 0; i < files.count && a->custom_count < LEVELS_MAX; i++) {
     CustomLevel *c = &a->custom_levels[a->custom_count];
@@ -259,8 +266,10 @@ void app_scan_custom(App *a) {
   }
   UnloadDirectoryFiles(files);
 
-  qsort(a->custom_levels, (size_t)a->custom_count, sizeof(CustomLevel),
-        compare_custom);
+  /* Files may have gone since the list was last shown. */
+  if (a->custom_cursor > a->custom_count) {
+    a->custom_cursor = a->custom_count;
+  }
 }
 
 /* ---- Ghosts ---- */
@@ -422,7 +431,10 @@ static void draw_message(App *a) {
 static void handle_drops(App *a) {
   if (IsFileDropped()) {
     FilePathList files = LoadDroppedFiles();
-    if (files.count > 0 && a->screen != SCREEN_EDITOR) {
+    /* Not while editing or playtesting, which would lose the editor's work. */
+    bool editing = a->screen == SCREEN_EDITOR ||
+                   (a->screen == SCREEN_PLAY && a->from_editor);
+    if (files.count > 0 && !editing) {
       app_play_file(a, files.paths[0]);
     }
     UnloadDroppedFiles(files);

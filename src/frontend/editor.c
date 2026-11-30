@@ -101,6 +101,7 @@ static void load_level(Editor *e, const Level *level, const char *path) {
   e->quit_armed = false;
   e->painting = false;
   e->erasing = false;
+  e->wait_release = true;
   e->brush = 0;
   e->cursor_x = level->start_x >= 0 ? level->start_x : 2;
   e->cursor_y = level->start_y >= 0 ? level->start_y : e->height - 3;
@@ -159,6 +160,7 @@ bool editor_open_text(App *app, const char *text, const char *path) {
 
 void editor_resume(App *app) {
   app->from_editor = false;
+  app->editor.wait_release = true;
   app->screen = SCREEN_EDITOR;
 }
 
@@ -481,8 +483,10 @@ static float map_height(const App *app) {
 /* The mouse in world pixels. */
 static Vector2 mouse_world(const App *app) {
   Vector2 m = GetMousePosition();
-  return (Vector2){(m.x - app->offset.x) / app->scale + app->editor.cam_x,
-                   (m.y - app->offset.y) / app->scale + app->editor.cam_y};
+  /* The map is drawn from the floored camera, so pick from it too. */
+  return (Vector2){
+      (m.x - app->offset.x) / app->scale + floorf(app->editor.cam_x),
+      (m.y - app->offset.y) / app->scale + floorf(app->editor.cam_y)};
 }
 
 static bool mouse_on_map(const App *app) {
@@ -573,11 +577,12 @@ static void update_map(App *app) {
       (!ctrl && input_pressed(ACTION_RIGHT))) {
     move_cursor_by(app, 1, 0);
   }
-  if (key_repeat(KEY_UP) || key_repeat(KEY_W) || input_pressed(ACTION_UP)) {
+  if (key_repeat(KEY_UP) || key_repeat(KEY_W) ||
+      (!ctrl && input_pressed(ACTION_UP))) {
     move_cursor_by(app, 0, -1);
   }
   if (key_repeat(KEY_DOWN) || (!ctrl && key_repeat(KEY_S)) ||
-      input_pressed(ACTION_DOWN)) {
+      (!ctrl && input_pressed(ACTION_DOWN))) {
     move_cursor_by(app, 0, 1);
   }
 
@@ -599,14 +604,22 @@ static void update_map(App *app) {
     menu_change(app, ITEM_THEME, 1);
   }
 
-  /* Keyboard and gamepad painting. */
-  if (IsKeyDown(KEY_SPACE) || IsKeyDown(KEY_ENTER) ||
-      input_button_down(GAMEPAD_BUTTON_RIGHT_FACE_DOWN)) {
-    paint(app, e->cursor_x, e->cursor_y, BRUSHES[e->brush].c);
-  }
-  if (IsKeyDown(KEY_X) || IsKeyDown(KEY_DELETE) || IsKeyDown(KEY_BACKSPACE) ||
-      input_button_down(GAMEPAD_BUTTON_RIGHT_FACE_LEFT)) {
-    paint(app, e->cursor_x, e->cursor_y, ' ');
+  /* Keyboard and gamepad painting. Alt+Enter toggles fullscreen instead. */
+  bool alt = IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT);
+  bool paint_down = IsKeyDown(KEY_SPACE) || (!alt && IsKeyDown(KEY_ENTER)) ||
+                    input_button_down(GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+  bool erase_down = IsKeyDown(KEY_X) || IsKeyDown(KEY_DELETE) ||
+                    IsKeyDown(KEY_BACKSPACE) ||
+                    input_button_down(GAMEPAD_BUTTON_RIGHT_FACE_LEFT);
+  if (e->wait_release) {
+    e->wait_release = paint_down || erase_down || IsKeyDown(KEY_ENTER);
+  } else {
+    if (paint_down) {
+      paint(app, e->cursor_x, e->cursor_y, BRUSHES[e->brush].c);
+    }
+    if (erase_down) {
+      paint(app, e->cursor_x, e->cursor_y, ' ');
+    }
   }
 
   /* Mouse: left paints, right erases, middle drags the view. */
@@ -689,6 +702,8 @@ void editor_update(App *app) {
   }
   if (e->menu_open) {
     update_menu(app);
+    /* The key that closes the menu is still down next frame. */
+    e->wait_release = true;
   } else {
     update_palette_clicks(app);
     update_map(app);

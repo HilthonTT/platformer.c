@@ -145,6 +145,22 @@ static void test_draft_accepts_unfinished_maps(void) {
   EXPECT(level_parse_draft(&level, "---\n", NULL));
 }
 
+static void test_full_height_map_with_trailing_blank_lines(void) {
+  static char text[LEVEL_MAX_HEIGHT * 8 + 64];
+  int n = snprintf(text, sizeof(text), "---\nP D\n");
+  for (int y = 1; y < LEVEL_MAX_HEIGHT; y++) {
+    n += snprintf(text + n, sizeof(text) - (size_t)n, "###\n");
+  }
+  snprintf(text + n, sizeof(text) - (size_t)n, "\n  \n");
+
+  EXPECT(level_parse(&level, text, NULL));
+  EXPECT_EQ(level.height, LEVEL_MAX_HEIGHT);
+
+  /* A real row past the limit is still too tall. */
+  snprintf(text + n, sizeof(text) - (size_t)n, "\n###\n");
+  EXPECT(!level_parse(&level, text, NULL));
+}
+
 int main(void) {
   RUN_TEST(test_parses_header_and_map);
   RUN_TEST(test_outside_the_map);
@@ -154,6 +170,7 @@ int main(void) {
   RUN_TEST(test_theme_names_round_trip);
   RUN_TEST(test_format_round_trips);
   RUN_TEST(test_draft_accepts_unfinished_maps);
+  RUN_TEST(test_full_height_map_with_trailing_blank_lines);
 
   return TEST_REPORT();
 }

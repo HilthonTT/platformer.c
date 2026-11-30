@@ -350,7 +350,8 @@ static int overlay_items(const App *app, MenuItem *items) {
     items[n++] = (MenuItem){"Resume", CHOICE_RESUME};
     items[n++] = (MenuItem){"Restart", CHOICE_RESTART};
     items[n++] = leave;
-    if (leave.choice != CHOICE_MENU) {
+    /* A playtest goes back to the editor, which asks about unsaved work. */
+    if (leave.choice == CHOICE_LEVELS) {
       items[n++] = (MenuItem){"Main menu", CHOICE_MENU};
     }
     break;
@@ -400,6 +401,8 @@ static void apply_choice(App *app, Choice choice) {
   switch (choice) {
   case CHOICE_RESUME:
     app->play.overlay = OVERLAY_NONE;
+    /* The confirm key may also be jump: wait for a fresh press. */
+    app->game.player.jump_held = true;
     break;
   case CHOICE_RESTART:
     play_start(app, app->level_index);

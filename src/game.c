@@ -536,6 +536,13 @@ static void update_player(Game *game, const GameInput *input) {
   }
 }
 
+/* Whether the player is standing on e, so e carries them. */
+static bool carries_player(const Game *game, const Entity *e) {
+  const Player *p = &game->player;
+  return game->status == GAME_PLAYING && p->on_ground && p->platform >= 0 &&
+         &game->entities[p->platform] == e;
+}
+
 static void update_platform(Game *game, Entity *e) {
   float old_x = e->x;
   float old_y = e->y;
@@ -548,7 +555,12 @@ static void update_platform(Game *game, Entity *e) {
       e->x += step;
     }
   } else {
-    if (box_hits_tiles(game, e->x, e->y + step, e->w, e->h, true)) {
+    /* A rising platform also turns back before it pushes its rider into a
+       ceiling. */
+    const Player *p = &game->player;
+    if (box_hits_tiles(game, e->x, e->y + step, e->w, e->h, true) ||
+        (step < 0 && carries_player(game, e) &&
+         box_hits_tiles(game, p->x, p->y + step, PW, PH, false))) {
       e->dir = -e->dir;
     } else {
       e->y += step;

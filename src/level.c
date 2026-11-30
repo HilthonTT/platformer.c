@@ -261,6 +261,10 @@ static bool parse(Level *level, const char *text, const char **err,
     }
 
     if (y >= LEVEL_MAX_HEIGHT) {
+      /* Blank lines past the last row are dropped below anyway. */
+      if (!draft && strspn(line, " .") == (size_t)len) {
+        continue;
+      }
       *err = "map is too tall";
       return false;
     }

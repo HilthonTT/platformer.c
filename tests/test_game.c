@@ -343,6 +343,28 @@ static void test_moving_platform_carries(void) {
   EXPECT(game.player.on_ground);
 }
 
+static void test_rising_platform_stops_below_the_ceiling(void) {
+  load("---\n"
+       "#########\n"
+       "         \n"
+       "   P     \n"
+       "         \n"
+       "         \n"
+       "   V   D \n"
+       "         \n"
+       "#########\n");
+  bool rode = false;
+  float highest = game.player.y;
+  for (int i = 0; i < 1200; i++) {
+    run(NONE, 1);
+    rode = rode || game.player.platform >= 0;
+    highest = fminf(highest, game.player.y);
+  }
+  EXPECT(rode);
+  /* Never pushed into the ceiling row. */
+  EXPECT(highest >= (float)TILE_SIZE);
+}
+
 static void test_water_slows_falling(void) {
   load("---\n"
        "P D\n"
@@ -434,6 +456,7 @@ int main(void) {
   RUN_TEST(test_ladder_climb);
   RUN_TEST(test_ladder_through_floor_while_holding_sideways);
   RUN_TEST(test_moving_platform_carries);
+  RUN_TEST(test_rising_platform_stops_below_the_ceiling);
   RUN_TEST(test_water_slows_falling);
   RUN_TEST(test_heart_heals_only_when_hurt);
   RUN_TEST(test_lives_run_out);

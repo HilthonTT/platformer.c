@@ -36,6 +36,9 @@ typedef struct {
   /* The mouse button being held over the map: painting or erasing. */
   bool painting;
   bool erasing;
+  /* The paint and erase keys are ignored until all are let go, so the key
+     that opened the editor or closed its menu does not also paint. */
+  bool wait_release;
 
   bool menu_open;
   int menu_cursor;

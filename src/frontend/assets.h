@@ -82,6 +82,8 @@ typedef struct {
   /* The background music, streamed from the copy built into the program. */
   Music music;
   bool has_music;
+  /* Paused rather than never started, so it resumes. */
+  bool music_paused;
   float gain[SFX_COUNT];
   bool audio;
   /* 0 to 1. */

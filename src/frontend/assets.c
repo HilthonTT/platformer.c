@@ -258,9 +258,16 @@ void assets_update_music(Assets *a, bool on) {
 
   bool playing = IsMusicStreamPlaying(a->music);
   if (on && a->volume > 0 && !playing) {
-    PlayMusicStream(a->music);
+    /* PlayMusicStream would replay the stale buffer after a pause. */
+    if (a->music_paused) {
+      ResumeMusicStream(a->music);
+    } else {
+      PlayMusicStream(a->music);
+    }
+    a->music_paused = false;
   } else if ((!on || a->volume <= 0) && playing) {
     PauseMusicStream(a->music);
+    a->music_paused = true;
   }
 
   if (IsMusicStreamPlaying(a->music)) {
