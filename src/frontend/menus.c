@@ -417,6 +417,7 @@ static void draw_list_panel(const App *app, int count, float width) {
 
 enum {
   SETTING_VOLUME,
+  SETTING_MUSIC,
   SETTING_SKIN,
   SETTING_LIVES,
   SETTING_GHOST,
@@ -430,8 +431,9 @@ enum {
 };
 
 static const char *const SETTING_NAMES[SETTING_COUNT] = {
-    "Volume",     "Character",    "Lives",    "Ghost of best run", "Fullscreen",
-    "Show timer", "Screen shake", "Controls", "Reset progress",    "Back",
+    "Volume",     "Music",      "Character",    "Lives",    "Ghost of best run",
+    "Fullscreen", "Show timer", "Screen shake", "Controls", "Reset progress",
+    "Back",
 };
 
 static const char *const SKIN_NAMES[SETTINGS_SKIN_COUNT] = {
@@ -444,6 +446,8 @@ static Rectangle setting_row(const App *app, int i) {
 
 static bool *setting_toggle(Settings *s, int item) {
   switch (item) {
+  case SETTING_MUSIC:
+    return &s->music;
   case SETTING_LIVES:
     return &s->lives;
   case SETTING_GHOST:

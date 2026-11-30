@@ -105,7 +105,7 @@ $(BIN): $(OBJS) $(RAYLIB_DEP)
 	$(CC) $(LDFLAGS) $(OBJS) $(RAYLIB_LIBS) $(LDLIBS) -o $@
 
 ASSETS      := $(sort $(wildcard assets/sprites/*.png assets/ui/*.png \
-                 assets/sounds/*.ogg))
+                 assets/sounds/*.ogg assets/sounds/*.mp3))
 LEVEL_FILES := $(sort $(wildcard levels/*.txt))
 
 # Writes every asset as a C byte array named ASSET_<FILE_NAME>, so

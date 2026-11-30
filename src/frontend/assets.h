@@ -79,6 +79,9 @@ typedef struct {
   Texture2D sheets[SHEET_COUNT];
   Texture2D ui[UI_COUNT];
   Sound sounds[SFX_COUNT];
+  /* The background music, streamed from the copy built into the program. */
+  Music music;
+  bool has_music;
   float gain[SFX_COUNT];
   bool audio;
   /* 0 to 1. */
@@ -92,6 +95,10 @@ void assets_load(Assets *assets);
 void assets_unload(Assets *assets);
 
 void assets_play(const Assets *assets, Sfx sfx);
+
+/* Plays the background music while on is set, at the current volume. Call
+   once a frame. */
+void assets_update_music(Assets *assets, bool on);
 
 /* Plays the next footstep. */
 void assets_play_step(const Assets *assets);

@@ -16,3 +16,10 @@ Support by crediting 'Kenney' or 'www.kenney.nl' (this is not a requirement).
 
 The jump, coin, death and splash sounds are not files: the game makes them
 from simple waveforms (see src/frontend/assets.c).
+
+background-music.mp3 is "Jungle-ish beat for video games" by IHateTuesdays
+(https://pixabay.com/users/ihatetuesdays-39387169/), from
+https://pixabay.com/music/video-games-jungle-ish-beat-for-video-games-314073/
+License: Pixabay Content License (https://pixabay.com/service/license-summary/).
+It is not CC0: it may be used in this game, but not sold or redistributed
+on its own.

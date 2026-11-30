@@ -39,6 +39,8 @@ typedef struct {
   bool lives;
   /* Shows the best run of a level as a ghost. */
   bool ghost;
+  /* Plays the background music. */
+  bool music;
   int keys[BIND_COUNT][BIND_KEYS];
   int buttons[BIND_COUNT];
 } Settings;

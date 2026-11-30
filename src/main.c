@@ -452,6 +452,7 @@ static void frame(App *a, bool capturing) {
   (void)capturing;
   layout_canvas(a);
   input_update(a->dt);
+  assets_update_music(&a->assets, a->settings.music);
   a->time += a->dt;
   a->message_time -= a->dt;
 

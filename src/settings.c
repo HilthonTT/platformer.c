@@ -47,6 +47,7 @@ Settings settings_default(void) {
       .screen_shake = true,
       .lives = false,
       .ghost = true,
+      .music = true,
       .keys =
           {
               [BIND_LEFT] = {KEY_CODE_LEFT, KEY_CODE_A},
@@ -135,6 +136,8 @@ static void apply(Settings *s, const char *key, const char *value) {
     parse_bool(value, &s->lives);
   } else if (strcmp(key, "ghost") == 0) {
     parse_bool(value, &s->ghost);
+  } else if (strcmp(key, "music") == 0) {
+    parse_bool(value, &s->music);
   } else {
     apply_bind(s, key, value);
   }
@@ -182,11 +185,13 @@ bool settings_format(const Settings *settings, char *out, int size) {
       "show_timer = %s\n"
       "screen_shake = %s\n"
       "lives = %s\n"
-      "ghost = %s\n",
+      "ghost = %s\n"
+      "music = %s\n",
       settings->volume, settings->skin, settings->fullscreen ? "true" : "false",
       settings->show_timer ? "true" : "false",
       settings->screen_shake ? "true" : "false",
-      settings->lives ? "true" : "false", settings->ghost ? "true" : "false");
+      settings->lives ? "true" : "false", settings->ghost ? "true" : "false",
+      settings->music ? "true" : "false");
 
   for (int b = 0; b < BIND_COUNT && len >= 0 && len < size; b++) {
     len += snprintf(out + len, (size_t)(size - len),

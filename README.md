@@ -141,6 +141,8 @@ This builds a capture version of the game (`make CAPTURE=1`) and runs each scrip
 
 All art and the recorded sound effects are by [Kenney](https://kenney.nl), released under CC0: Pixel Platformer and its Blocks, Farm, Food and Industrial expansions, UI Pack: RPG Expansion, Input Prompts Pixel 1-Bit, Interface Sounds, UI SFX Set, RPG Audio and Sci-Fi Sounds. See the `LICENSE.txt` files in [`assets/`](assets).
 
+The background music is ["Jungle-ish beat for video games"](https://pixabay.com/music/video-games-jungle-ish-beat-for-video-games-314073/) by [IHateTuesdays](https://pixabay.com/users/ihatetuesdays-39387169/), used under the [Pixabay Content License](https://pixabay.com/service/license-summary/).
+
 ## License
 
 The code is under the [MIT License](LICENSE).

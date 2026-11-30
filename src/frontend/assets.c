@@ -235,6 +235,38 @@ void assets_load(Assets *a) {
   a->audio = IsAudioDeviceReady();
   if (a->audio) {
     make_sounds(a);
+    /* raylib streams music through two buffers of 1/30 s by default, refilled
+       once a frame: one slow frame and they run dry, which crackles like
+       static. Music can afford much bigger buffers (8192 frames, about
+       0.2 s each). */
+    SetAudioStreamBufferSizeDefault(8192);
+    a->music =
+        LoadMusicStreamFromMemory(".mp3", ASSET_BACKGROUND_MUSIC_MP3,
+                                  (int)sizeof(ASSET_BACKGROUND_MUSIC_MP3));
+    SetAudioStreamBufferSizeDefault(0);
+    a->has_music = IsMusicValid(a->music);
+    if (a->has_music) {
+      a->music.looping = true;
+    }
+  }
+}
+
+void assets_update_music(Assets *a, bool on) {
+  if (!a->has_music) {
+    return;
+  }
+
+  bool playing = IsMusicStreamPlaying(a->music);
+  if (on && a->volume > 0 && !playing) {
+    PlayMusicStream(a->music);
+  } else if ((!on || a->volume <= 0) && playing) {
+    PauseMusicStream(a->music);
+  }
+
+  if (IsMusicStreamPlaying(a->music)) {
+    /* Under the sound effects. */
+    SetMusicVolume(a->music, a->volume * 0.45f);
+    UpdateMusicStream(a->music);
   }
 }
 
@@ -249,6 +281,9 @@ void assets_unload(Assets *a) {
   if (a->audio) {
     for (int i = 0; i < SFX_COUNT; i++) {
       UnloadSound(a->sounds[i]);
+    }
+    if (a->has_music) {
+      UnloadMusicStream(a->music);
     }
     CloseAudioDevice();
   }

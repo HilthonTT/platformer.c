@@ -10,6 +10,7 @@ static void test_round_trip(void) {
   s.screen_shake = false;
   s.lives = true;
   s.ghost = false;
+  s.music = false;
   s.keys[BIND_JUMP][0] = 74;
   s.keys[BIND_JUMP][1] = BIND_NONE;
   s.buttons[BIND_PAUSE] = 6;
@@ -24,6 +25,7 @@ static void test_round_trip(void) {
   EXPECT(!back.screen_shake);
   EXPECT(back.lives);
   EXPECT(!back.ghost);
+  EXPECT(!back.music);
   EXPECT_EQ(back.keys[BIND_JUMP][0], 74);
   EXPECT_EQ(back.keys[BIND_JUMP][1], BIND_NONE);
   EXPECT_EQ(back.buttons[BIND_PAUSE], 6);
