@@ -3,7 +3,7 @@
 All notable changes to Platformer are listed here. Versions follow the tags
 on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-11-30
 
 The first release.
 
