@@ -31,24 +31,15 @@ typedef struct {
   int mover[3];
 } ThemeArt;
 
-#define MAIN_TOP(row)                                                          \
-  { row + 0, row + 1, row + 2, row + 3 }
-#define DIRT_MIDDLE                                                            \
-  { 120, 121, 122, 123 }
-#define DIRT_BOTTOM                                                            \
-  { 140, 141, 142, 143 }
-#define WOOD_PLATFORM                                                          \
-  SHEET_TILES, {                                                               \
-    47, 48, 49, 50                                                             \
-  }
-#define CLOUD_MOVER                                                            \
-  SHEET_TILES, {                                                               \
-    153, 154, 155                                                              \
-  }
-#define WOOD_MOVER                                                             \
-  SHEET_TILES, {                                                               \
-    48, 49, 50                                                                 \
-  }
+/* clang-format versions disagree on how to lay out braces in macros. */
+// clang-format off
+#define MAIN_TOP(row) {row + 0, row + 1, row + 2, row + 3}
+#define DIRT_MIDDLE {120, 121, 122, 123}
+#define DIRT_BOTTOM {140, 141, 142, 143}
+#define WOOD_PLATFORM SHEET_TILES, {47, 48, 49, 50}
+#define CLOUD_MOVER SHEET_TILES, {153, 154, 155}
+#define WOOD_MOVER SHEET_TILES, {48, 49, 50}
+// clang-format on
 
 static const ThemeArt THEMES[THEME_COUNT] =
     {

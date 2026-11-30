@@ -67,10 +67,11 @@ jobs:
         run: make CC=gcc BUILD=${{ matrix.build }} WERROR=1 test
 
   format:
-    runs-on: ubuntu-latest
+    # Pinned: clang-format output differs between major versions.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Install clang-format
-        run: sudo apt-get update && sudo apt-get install -y clang-format
+        run: sudo apt-get update && sudo apt-get install -y clang-format-18
       - name: Check formatting
-        run: make format-check
+        run: make format-check CLANG_FORMAT=clang-format-18

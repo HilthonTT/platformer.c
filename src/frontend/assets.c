@@ -12,8 +12,9 @@ typedef struct {
   int columns;
 } SheetInfo;
 
-#define SHEET(name, tile, columns)                                             \
-  { name, (int)sizeof(name), tile, columns }
+// clang-format off
+#define SHEET(name, tile, columns) {name, (int)sizeof(name), tile, columns}
+// clang-format on
 
 static const SheetInfo SHEETS[SHEET_COUNT] = {
     [SHEET_TILES] = SHEET(ASSET_TILES_PNG, 18, 20),
@@ -35,8 +36,9 @@ typedef struct {
   int size;
 } Embedded;
 
-#define EMBED(name)                                                            \
-  { name, (int)sizeof(name) }
+// clang-format off
+#define EMBED(name) {name, (int)sizeof(name)}
+// clang-format on
 
 static const Embedded UI_FILES[UI_COUNT] = {
     [UI_PANEL] = EMBED(ASSET_PANEL_BROWN_PNG),
@@ -64,6 +66,9 @@ static const Embedded UI_FILES[UI_COUNT] = {
    needed. ---- */
 
 enum { SAMPLE_RATE = 22050 };
+
+/* SAMPLE_RATE as a float, since clang warns about float-enum arithmetic. */
+static const float SAMPLE_RATE_F = (float)SAMPLE_RATE;
 
 typedef enum { WAVE_SQUARE, WAVE_TRIANGLE, WAVE_NOISE } Waveform;
 
@@ -97,7 +102,7 @@ static Sound make_sound(const Tone *tones, int count) {
     }
   }
 
-  unsigned frames = (unsigned)(total * SAMPLE_RATE) + 1;
+  unsigned frames = (unsigned)(total * SAMPLE_RATE_F) + 1;
   short *samples = calloc(frames, sizeof(short));
   if (samples == NULL) {
     return (Sound){0};
@@ -105,18 +110,18 @@ static Sound make_sound(const Tone *tones, int count) {
 
   for (int i = 0; i < count; i++) {
     const Tone *t = &tones[i];
-    int first = (int)(t->start * SAMPLE_RATE);
-    int len = (int)(t->length * SAMPLE_RATE);
+    int first = (int)(t->start * SAMPLE_RATE_F);
+    int len = (int)(t->length * SAMPLE_RATE_F);
     float phase = 0;
 
     for (int s = 0; s < len && first + s < (int)frames; s++) {
       float k = (float)s / (float)len;
       float hz = t->from_hz + (t->to_hz - t->from_hz) * k;
-      phase += hz / SAMPLE_RATE;
+      phase += hz / SAMPLE_RATE_F;
       phase -= floorf(phase);
 
       /* Short attack, then a straight fade out. */
-      float attack = (float)s / (0.004f * SAMPLE_RATE);
+      float attack = (float)s / (0.004f * SAMPLE_RATE_F);
       float envelope = (attack < 1.0f ? attack : 1.0f) * (1.0f - k);
       float value = oscillate(t->wave, phase) * envelope * t->volume;
 

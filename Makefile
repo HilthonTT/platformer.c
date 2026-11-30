@@ -4,6 +4,7 @@ CC       ?= cc
 PREFIX   ?= /usr/local
 WERROR   ?= 0
 CAPTURE  ?= 0
+CLANG_FORMAT ?= clang-format
 
 # Windows builds use MinGW-w64, natively (MSYS2) or as a cross compiler,
 # e.g. make CC=x86_64-w64-mingw32-gcc.
@@ -192,10 +193,10 @@ social-preview: $(SOCIAL_OBJS) $(RAYLIB_DEP)
 	./$(SOCIAL_BIN) docs/social_preview.png
 
 format:
-	clang-format -i $(FORMAT_FILES)
+	$(CLANG_FORMAT) -i $(FORMAT_FILES)
 
 format-check:
-	clang-format --dry-run --Werror $(FORMAT_FILES)
+	$(CLANG_FORMAT) --dry-run --Werror $(FORMAT_FILES)
 
 tidy: $(GEN_DIR)/assets_data.h $(GEN_DIR)/levels_data.h | $(RAYLIB_HEADER)
 	clang-tidy $(SRCS) $(TEST_SRCS) -- $(filter-out -MMD -MP,$(CPPFLAGS)) -I$(FRONT_DIR) $(RAYLIB_CFLAGS) -std=c11
