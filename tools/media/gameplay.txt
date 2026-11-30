@@ -1,0 +1,72 @@
+# Level 1 played from start to finish, then the level complete screen.
+# Run by make media; the args line gives the game's arguments.
+# args: 1
+size 960 540
+hold right
+wait 1
+gif docs/gameplay.gif 2
+wait 24
+hold space
+wait 13
+release space
+wait 16
+hold space
+wait 11
+release space
+wait 29
+hold space
+wait 15
+release space
+wait 19
+hold space
+wait 9
+release space
+wait 6
+hold space
+wait 6
+release space
+wait 0
+hold space
+wait 15
+release space
+wait 19
+hold space
+wait 15
+release space
+wait 18
+hold space
+wait 14
+release space
+wait 0
+hold space
+wait 9
+release space
+wait 75
+hold space
+wait 1
+release space
+wait 5
+hold space
+wait 1
+release space
+wait 25
+hold space
+wait 15
+release space
+wait 3
+hold space
+wait 15
+release space
+wait 15
+hold space
+wait 13
+release space
+wait 33
+release right
+wait 29
+end
+size 1280 720
+wait 9
+shot docs/level_complete.png
+wait 1
+wait 0

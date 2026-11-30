@@ -1,0 +1,8 @@
+# The main screenshot, from level 8.
+# Run by make media; the args line gives the game's arguments.
+# args: 8
+size 1280 720
+wait 99
+shot docs/screenshot.png
+wait 1
+wait 0

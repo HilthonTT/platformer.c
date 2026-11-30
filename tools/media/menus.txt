@@ -1,0 +1,24 @@
+# The main menu, level select and settings screens.
+# Run by make media; the args line gives the game's arguments.
+# args: 
+size 1280 720
+finish 1 15.23 2470 7
+finish 2 41.90 3120 5
+wait 23
+shot docs/menu.png
+wait 1
+key down
+wait 1
+key enter
+wait 11
+shot docs/level_select.png
+wait 1
+key escape
+wait 3
+key down
+wait 1
+key enter
+wait 11
+shot docs/settings.png
+wait 1
+wait 0

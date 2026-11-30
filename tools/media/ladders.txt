@@ -1,0 +1,26 @@
+# Level 3: climbing ladders, the checkpoint and a gem.
+# Run by make media; the args line gives the game's arguments.
+# args: 3
+size 960 540
+hold right
+wait 1
+gif docs/ladders.gif 2
+wait 55
+hold space
+wait 13
+release space
+wait 55
+hold up
+wait 191
+hold space
+wait 11
+release space
+wait 23
+hold space
+wait 15
+release space
+end
+release up
+release right
+wait 0
+wait 0
