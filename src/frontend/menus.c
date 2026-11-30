@@ -20,14 +20,6 @@ static const float BUTTON_SPACING = 72.0f;
 static const float FOOTER_Y = (float)UI_HEIGHT - 58.0f;
 static const float HINT_SCALE = 2.0f;
 
-enum {
-  GRID_COLUMNS = 4,
-};
-
-static const float CARD_WIDTH = 200.0f;
-static const float CARD_HEIGHT = 150.0f;
-static const float CARD_GAP = 20.0f;
-static const float GRID_TOP = 150.0f;
 static const float FOOTER_HEIGHT = 84.0f;
 /* Screens with a footer lay out between a title at the top and this line. */
 static const float CONTENT_TOP = 100.0f;
@@ -152,7 +144,10 @@ static void draw_title(App *app) {
   float half = (float)ui_text_width(title, 80) / 2;
 
   ui_text_centered(title, cx, 110, 80, UI_TEXT);
-  ui_text_centered("A little adventure in eight levels", cx, 208, 20, UI_TEXT);
+  char subtitle[64];
+  snprintf(subtitle, sizeof(subtitle), "A little adventure in %d levels",
+           levels_count());
+  ui_text_centered(subtitle, cx, 208, 20, UI_TEXT);
 
   int sprite = render_skin_sprite(app->settings.skin);
   int walk = (int)(app->time * 4.0f) % 2;
@@ -174,18 +169,57 @@ static void draw_title(App *app) {
 
 /* ---- Level select ---- */
 
-static float grid_width(void) {
-  return (float)GRID_COLUMNS * CARD_WIDTH + (GRID_COLUMNS - 1) * CARD_GAP;
+/* The level grid, sized so every card, the details panel and the footer
+   fit on screen: more columns or shorter cards as the levels add up. */
+typedef struct {
+  int columns;
+  float card_width;
+  float card_height;
+  float left;
+} Grid;
+
+static const float CARD_GAP = 16.0f;
+static const float INFO_HEIGHT = 56.0f;
+static const float INFO_GAP = 20.0f;
+static const float PANEL_PAD = 30.0f;
+
+static Grid level_grid(const App *app) {
+  int count = levels_count();
+  float avail_h =
+      CONTENT_BOTTOM - CONTENT_TOP - INFO_GAP - INFO_HEIGHT - PANEL_PAD;
+  float avail_w = ui_width(app) - 2 * (PANEL_PAD + 24);
+  Grid g = {0};
+
+  for (int columns = 4; columns <= 8; columns++) {
+    int rows = (count + columns - 1) / columns;
+    g.columns = columns;
+    g.card_height = fminf(
+        150.0f, floorf((avail_h - (float)(rows - 1) * CARD_GAP) / (float)rows));
+    g.card_width =
+        fminf(200.0f, floorf((avail_w - (float)(columns - 1) * CARD_GAP) /
+                             (float)columns));
+    if (g.card_height >= 120.0f || g.card_width < 150.0f) {
+      break;
+    }
+  }
+
+  float grid =
+      (float)g.columns * g.card_width + (float)(g.columns - 1) * CARD_GAP;
+  g.left = floorf(center_x(app) - grid / 2);
+  return g;
+}
+
+static float grid_width(const Grid *g) {
+  return (float)g->columns * g->card_width + (float)(g->columns - 1) * CARD_GAP;
 }
 
 static Rectangle card_rect(const App *app, int index) {
-  float grid = grid_width();
-  float left = floorf(center_x(app) - grid / 2);
-  int col = index % GRID_COLUMNS;
-  int row = index / GRID_COLUMNS;
-  return (Rectangle){left + (float)col * (CARD_WIDTH + CARD_GAP),
-                     GRID_TOP + (float)row * (CARD_HEIGHT + CARD_GAP),
-                     CARD_WIDTH, CARD_HEIGHT};
+  Grid g = level_grid(app);
+  int col = index % g.columns;
+  int row = index / g.columns;
+  return (Rectangle){g.left + (float)col * (g.card_width + CARD_GAP),
+                     CONTENT_TOP + (float)row * (g.card_height + CARD_GAP),
+                     g.card_width, g.card_height};
 }
 
 static void choose_level(App *app, int index) {
@@ -201,6 +235,7 @@ static void choose_level(App *app, int index) {
 
 static void update_levels(App *app) {
   int count = levels_count();
+  int columns = level_grid(app).columns;
   int *cursor = &app->levels_cursor;
   int before = *cursor;
 
@@ -210,11 +245,11 @@ static void update_levels(App *app) {
   if (input_pressed(ACTION_RIGHT) && *cursor < count - 1) {
     (*cursor)++;
   }
-  if (input_pressed(ACTION_UP) && *cursor >= GRID_COLUMNS) {
-    *cursor -= GRID_COLUMNS;
+  if (input_pressed(ACTION_UP) && *cursor >= columns) {
+    *cursor -= columns;
   }
-  if (input_pressed(ACTION_DOWN) && *cursor + GRID_COLUMNS < count) {
-    *cursor += GRID_COLUMNS;
+  if (input_pressed(ACTION_DOWN) && *cursor + columns < count) {
+    *cursor += columns;
   }
   if (*cursor != before) {
     assets_play(&app->assets, SFX_MOVE);
@@ -241,10 +276,6 @@ static void update_levels(App *app) {
   }
 }
 
-static bool parse_builtin(int index, Level *out) {
-  return level_parse(out, levels_get(index), NULL);
-}
-
 static void draw_card(App *app, int i) {
   static Level level;
   const Assets *a = &app->assets;
@@ -260,8 +291,9 @@ static void draw_card(App *app, int i) {
 
   if (!app_level_unlocked(app, i)) {
     ui_panel(a, r, UI_PANEL);
-    ui_sprite(a, SHEET_TILES, SPRITE_LOCK, cx - 27, r.y + 26, 3, WHITE);
-    ui_text_centered("Locked", cx, r.y + 100, 20, UI_TEXT);
+    float mid = r.y + r.height / 2;
+    ui_sprite(a, SHEET_TILES, SPRITE_LOCK, cx - 27, mid - 46, 3, WHITE);
+    ui_text_centered("Locked", cx, mid + 16, 20, UI_TEXT);
     return;
   }
 
@@ -270,21 +302,21 @@ static void draw_card(App *app, int i) {
 
   char number[16];
   snprintf(number, sizeof(number), "%d", i + 1);
-  ui_text_centered(number, cx, r.y + 16, 40, UI_INK);
-  if (parse_builtin(i, &level)) {
-    ui_text_centered(level.title, cx, r.y + 66, 20, UI_INK);
+  ui_text_centered(number, cx, r.y + 12, 40, UI_INK);
+  if (level_parse(&level, levels_get(i), NULL)) {
+    ui_text_centered(level.title, cx, r.y + 58, 20, UI_INK);
   }
 
   int gems = level.gem_count;
   for (int g = 0; g < gems; g++) {
     bool have = record != NULL && (record->gems & (1u << g)) != 0;
     float gx = cx - (float)gems * 20 + (float)g * 40 + 2;
-    ui_sprite(a, SHEET_TILES, SPRITE_GEM, gx, r.y + 98, 2,
+    ui_sprite(a, SHEET_TILES, SPRITE_GEM, gx, r.y + r.height - 46, 2,
               have ? WHITE : (Color){92, 62, 40, 90});
   }
 
   if (record != NULL) {
-    ui_sprite(a, SHEET_TILES, SPRITE_FLAG, r.x + r.width - 46, r.y + 10, 2,
+    ui_sprite(a, SHEET_TILES, SPRITE_FLAG, r.x + r.width - 46, r.y + 8, 2,
               WHITE);
   }
 }
@@ -303,14 +335,17 @@ static void record_summary(const ProgressRecord *record, char *out, int size) {
 
 static void draw_levels(App *app) {
   const Assets *a = &app->assets;
+  Grid g = level_grid(app);
   float cx = center_x(app);
-  float grid = grid_width();
+  float grid = grid_width(&g);
   Rectangle last = card_rect(app, levels_count() - 1);
-  Rectangle info = {cx - grid / 2, last.y + CARD_HEIGHT + 28, grid, 64};
-  Rectangle panel = {cx - grid / 2 - 40, GRID_TOP - 40, grid + 80,
-                     info.y + info.height + 36 - (GRID_TOP - 40)};
+  Rectangle info = {g.left, last.y + g.card_height + INFO_GAP, grid,
+                    INFO_HEIGHT};
+  Rectangle panel = {
+      g.left - PANEL_PAD, CONTENT_TOP - PANEL_PAD, grid + 2 * PANEL_PAD,
+      info.y + info.height + PANEL_PAD - (CONTENT_TOP - PANEL_PAD)};
 
-  ui_text_centered("SELECT LEVEL", cx, 44, 40, UI_TEXT);
+  ui_text_centered("SELECT LEVEL", cx, 22, 40, UI_TEXT);
   ui_panel(a, panel, UI_PANEL);
   for (int i = 0; i < levels_count(); i++) {
     draw_card(app, i);
@@ -328,7 +363,7 @@ static void draw_levels(App *app) {
   } else {
     snprintf(text, sizeof(text), "Not finished yet");
   }
-  ui_text_centered(text, cx, info.y + 22, 20, UI_INK);
+  ui_text_centered(text, cx, info.y + (info.height - 4 - 20) / 2, 20, UI_INK);
 
   static const Prompt PROMPTS[] = {PROMPT_MOVE, PROMPT_CONFIRM, PROMPT_BACK};
   static const char *const LABELS[] = {"Choose", "Play", "Back"};

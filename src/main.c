@@ -370,7 +370,11 @@ static bool parse_args(int argc, char **argv, Options *o) {
 #ifdef PLATFORMER_CAPTURE
 /* Commands for capture scripts that need the game:
      finish LEVEL SECONDS SCORE GEMS   record a finished run (not saved)
-     screen menu|levels|settings       switch menu screen */
+     screen menu|levels|settings|controls
+                                       switch menu screen
+     overlay pause|complete|gameover|lives
+                                       show a play overlay, or give the
+                                       player lives, for checking layouts */
 static bool capture_command(const char *command, const char *args) {
   if (strcmp(command, "finish") == 0) {
     int level;
@@ -386,11 +390,24 @@ static bool capture_command(const char *command, const char *args) {
     return true;
   }
 
+  if (strcmp(command, "overlay") == 0) {
+    app.play.overlay = strcmp(args, "pause") == 0      ? OVERLAY_PAUSE
+                       : strcmp(args, "complete") == 0 ? OVERLAY_COMPLETE
+                       : strcmp(args, "gameover") == 0 ? OVERLAY_GAME_OVER
+                                                       : OVERLAY_NONE;
+    if (strcmp(args, "lives") == 0) {
+      game_set_lives(&app.game, SETTINGS_LIVES);
+    }
+    return true;
+  }
+
   if (strcmp(command, "screen") == 0) {
     if (strcmp(args, "levels") == 0) {
       app.screen = SCREEN_LEVELS;
     } else if (strcmp(args, "settings") == 0) {
       app.screen = SCREEN_SETTINGS;
+    } else if (strcmp(args, "controls") == 0) {
+      app.screen = SCREEN_CONTROLS;
     } else {
       app.screen = SCREEN_MENU;
     }
