@@ -3,6 +3,7 @@
 
 #include "assets.h"
 #include "game.h"
+#include "ghost.h"
 #include "level.h"
 #include "settings.h"
 
@@ -70,6 +71,8 @@ typedef struct {
   int new_best;
   /* 0 to 1: how far the screen has faded out around a death. */
   float fade;
+  /* Whether a ghost of the best run is shown. */
+  bool ghost_shown;
   Particle particles[PARTICLES_MAX];
   int particle_count;
   Popup popups[POPUPS_MAX];
@@ -101,6 +104,10 @@ typedef struct {
 
   /* The title screen shows the first level scrolling past. */
   Game demo;
+
+  /* The best run of the level being played, and the run being recorded. */
+  Ghost ghost_best;
+  Ghost ghost_run;
   float demo_x;
 
   int menu_cursor;
@@ -109,6 +116,7 @@ typedef struct {
 
   char settings_path[PATH_MAX_LEN];
   char progress_path[PATH_MAX_LEN];
+  char ghosts_dir[PATH_MAX_LEN];
   char message[96];
   float message_time;
 } App;
@@ -124,6 +132,10 @@ int app_record_run(App *app);
 
 /* Writes the progress records to the save file. */
 void app_save_progress(App *app);
+
+/* Loads and saves the ghost of the level being played. */
+void app_load_ghost(App *app);
+void app_save_ghost(App *app);
 
 /* Whether built-in level index can be played: the first one always, the
    others once the one before is finished. */

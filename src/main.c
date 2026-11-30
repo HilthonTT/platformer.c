@@ -8,6 +8,7 @@
 #include "textfile.h"
 #include "ui.h"
 
+#include <inttypes.h>
 #include <math.h>
 #include <raylib.h>
 #include <stdio.h>
@@ -71,6 +72,7 @@ static void make_paths(App *a) {
            sep);
   snprintf(a->progress_path, sizeof(a->progress_path), "%s%sprogress.txt", dir,
            sep);
+  snprintf(a->ghosts_dir, sizeof(a->ghosts_dir), "%s%sghosts", dir, sep);
 }
 
 static void make_data_dir(void) {
@@ -139,6 +141,51 @@ void app_save_progress(App *a) {
       !textfile_write(a->progress_path, out)) {
     app_message(a, "Could not save your progress");
   }
+}
+
+/* ---- Ghosts ---- */
+
+static void ghost_path(const App *a, char *out, int size) {
+#if defined(_WIN32)
+  const char *sep = "\\";
+#else
+  const char *sep = "/";
+#endif
+  snprintf(out, (size_t)size, "%s%s%016" PRIx64 ".txt", a->ghosts_dir, sep,
+           progress_key(app_level_text(a)));
+}
+
+void app_load_ghost(App *a) {
+  ghost_clear(&a->ghost_best);
+  if (a->ghosts_dir[0] == '\0' || app_level_text(a) == NULL) {
+    return;
+  }
+
+  char path[PATH_MAX_LEN + 32];
+  ghost_path(a, path, sizeof(path));
+  char *text = textfile_read(path, GHOST_TEXT_MAX);
+  if (text != NULL) {
+    ghost_parse(&a->ghost_best, text);
+  }
+  free(text);
+}
+
+void app_save_ghost(App *a) {
+  if (a->ghosts_dir[0] == '\0') {
+    return;
+  }
+
+  static char text[GHOST_TEXT_MAX];
+  char path[PATH_MAX_LEN + 32];
+  ghost_path(a, path, sizeof(path));
+  make_data_dir();
+  MakeDirectory(a->ghosts_dir);
+  if (!ghost_format(&a->ghost_run, text, sizeof(text)) ||
+      !textfile_write(path, text)) {
+    app_message(a, "Could not save the ghost");
+    return;
+  }
+  a->ghost_best = a->ghost_run;
 }
 
 static void load_saved(App *a) {

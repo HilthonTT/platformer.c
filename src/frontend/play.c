@@ -1,5 +1,6 @@
 #include "play.h"
 
+#include "ghost.h"
 #include "input.h"
 #include "levels.h"
 #include "progress.h"
@@ -306,6 +307,9 @@ bool play_start(App *app, int index) {
   app->game.player.jump_held = true;
 
   memset(&app->play, 0, sizeof(app->play));
+  app_load_ghost(app);
+  ghost_clear(&app->ghost_run);
+  app->play.ghost_shown = app->settings.ghost && app->ghost_best.count > 0;
   app->play.banner = BANNER_TIME;
   app->screen = SCREEN_PLAY;
   play_snap_camera(app);
@@ -468,6 +472,7 @@ void play_update(App *app) {
     while (ps->accumulator >= GAME_DT && steps < MAX_STEPS) {
       float walked = app->game.player.walk_time;
       game_step(&app->game, &input);
+      ghost_record(&app->ghost_run, &app->game);
       float walking = app->game.player.walk_time;
       if (walking > 0 &&
           floorf(walking / STEP_INTERVAL) != floorf(walked / STEP_INTERVAL)) {
@@ -500,6 +505,9 @@ void play_update(App *app) {
       ps->overlay = OVERLAY_COMPLETE;
       ps->cursor = 0;
       ps->new_best = app_record_run(app);
+      if ((ps->new_best & PROGRESS_BEST_TIME) != 0) {
+        app_save_ghost(app);
+      }
     }
 
     if (app->game.status == GAME_OVER && ps->overlay == OVERLAY_NONE &&
@@ -737,6 +745,13 @@ void play_draw(App *app) {
 
   Camera2D camera = {.target = {view.x, view.y}, .zoom = 1.0f};
   BeginMode2D(camera);
+  float gx;
+  float gy;
+  unsigned gflags;
+  if (ps->ghost_shown &&
+      ghost_at(&app->ghost_best, app->game.time, &gx, &gy, &gflags)) {
+    render_ghost(&app->assets, gx, gy, gflags, app->settings.skin, app->time);
+  }
   render_world(&app->assets, &app->game, view, app->settings.skin, app->time);
   draw_effects(app);
   EndMode2D();

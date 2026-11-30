@@ -28,6 +28,9 @@ static const float CARD_HEIGHT = 150.0f;
 static const float CARD_GAP = 20.0f;
 static const float GRID_TOP = 150.0f;
 static const float FOOTER_HEIGHT = 84.0f;
+/* Screens with a footer lay out between a title at the top and this line. */
+static const float CONTENT_TOP = 100.0f;
+static const float CONTENT_BOTTOM = (float)UI_HEIGHT - 84.0f - 16.0f;
 
 static float center_x(const App *app) {
   return floorf(ui_width(app) / 2);
@@ -336,6 +339,7 @@ enum {
   SETTING_VOLUME,
   SETTING_SKIN,
   SETTING_LIVES,
+  SETTING_GHOST,
   SETTING_FULLSCREEN,
   SETTING_TIMER,
   SETTING_SHAKE,
@@ -344,8 +348,8 @@ enum {
 };
 
 static const char *const SETTING_NAMES[SETTING_COUNT] = {
-    "Volume",     "Character",    "Lives", "Fullscreen",
-    "Show timer", "Screen shake", "Back",
+    "Volume",     "Character",  "Lives",        "Ghost of best run",
+    "Fullscreen", "Show timer", "Screen shake", "Back",
 };
 
 static const char *const SKIN_NAMES[SETTINGS_SKIN_COUNT] = {
@@ -353,12 +357,29 @@ static const char *const SKIN_NAMES[SETTINGS_SKIN_COUNT] = {
 };
 
 static const float ROW_WIDTH = 560.0f;
-static const float ROW_SPACING = 64.0f;
+
+/* Row i of count, spread over the content area with the last one (Back)
+   set a little apart. */
+static Rectangle list_row(const App *app, int i, int count, float width) {
+  float spacing =
+      fminf(70.0f, floorf((CONTENT_BOTTOM - CONTENT_TOP - 12) / (float)count));
+  float height = fminf(BUTTON_HEIGHT, spacing - 8);
+  float y = CONTENT_TOP + (float)i * spacing + (i == count - 1 ? 12 : 0);
+  float w = i == count - 1 ? BUTTON_WIDTH : width;
+  return (Rectangle){center_x(app) - w / 2, y, w, height};
+}
+
+static void draw_list_panel(const App *app, int count, float width) {
+  Rectangle first = list_row(app, 0, count, width);
+  Rectangle last = list_row(app, count - 1, count, width);
+  ui_panel(&app->assets,
+           (Rectangle){first.x - 40, first.y - 24, width + 80,
+                       last.y + last.height - first.y + 48},
+           UI_PANEL);
+}
 
 static Rectangle setting_row(const App *app, int i) {
-  float y = 140 + (float)i * ROW_SPACING + (i == SETTING_BACK ? 16 : 0);
-  float w = i == SETTING_BACK ? BUTTON_WIDTH : ROW_WIDTH;
-  return (Rectangle){center_x(app) - w / 2, y, w, BUTTON_HEIGHT};
+  return list_row(app, i, SETTING_COUNT, ROW_WIDTH);
 }
 
 /* Changes a setting by step (-1 or 1; 0 means confirm). */
@@ -383,6 +404,9 @@ static void change_setting(App *app, int item, int step) {
     break;
   case SETTING_LIVES:
     s->lives = !s->lives;
+    break;
+  case SETTING_GHOST:
+    s->ghost = !s->ghost;
     break;
   case SETTING_FULLSCREEN:
     s->fullscreen = !s->fullscreen;
@@ -507,12 +531,14 @@ static void draw_setting_value(App *app, int i, Rectangle r, bool selected) {
             ink);
     ui_icon(a, s->lives ? UI_CHECK : UI_CROSS, right - 30, mid - 15, 2);
     break;
+  case SETTING_GHOST:
   case SETTING_FULLSCREEN:
   case SETTING_TIMER:
   case SETTING_SHAKE: {
-    bool on = i == SETTING_FULLSCREEN ? s->fullscreen
-              : i == SETTING_TIMER    ? s->show_timer
-                                      : s->screen_shake;
+    bool on = i == SETTING_GHOST        ? s->ghost
+              : i == SETTING_FULLSCREEN ? s->fullscreen
+              : i == SETTING_TIMER      ? s->show_timer
+                                        : s->screen_shake;
     ui_text(on ? "On" : "Off", right - 90, mid - 10, 20, ink);
     ui_icon(a, on ? UI_CHECK : UI_CROSS, right - 30, mid - 15, 2);
     break;
@@ -523,16 +549,9 @@ static void draw_setting_value(App *app, int i, Rectangle r, bool selected) {
 }
 
 static void draw_settings(App *app) {
-  const Assets *a = &app->assets;
   float cx = center_x(app);
-  ui_text_centered("SETTINGS", cx, 56, 40, UI_TEXT);
-
-  Rectangle first = setting_row(app, 0);
-  Rectangle last = setting_row(app, SETTING_COUNT - 1);
-  ui_panel(a,
-           (Rectangle){first.x - 48, first.y - 30, ROW_WIDTH + 96,
-                       last.y + last.height - first.y + 60},
-           UI_PANEL);
+  ui_text_centered("SETTINGS", cx, 22, 40, UI_TEXT);
+  draw_list_panel(app, SETTING_COUNT, ROW_WIDTH);
 
   for (int i = 0; i < SETTING_COUNT; i++) {
     Rectangle r = setting_row(app, i);

@@ -1,5 +1,7 @@
 #include "render.h"
 
+#include "ghost.h"
+
 #include <math.h>
 
 static const float T = (float)TILE_SIZE;
@@ -537,6 +539,20 @@ static bool in_view(View view, float x, float y, float w, float h) {
   const float margin = 2 * T;
   return x + w > view.x - margin && x < view.x + view.width + margin &&
          y + h > view.y - margin && y < view.y + view.height + margin;
+}
+
+void render_ghost(const Assets *assets, float x, float y, unsigned flags,
+                  int skin, float time) {
+  int base = render_skin_sprite(skin);
+  int sprite = base;
+  bool flip = (flags & GHOST_LEFT) != 0;
+  if ((flags & (GHOST_AIRBORNE | GHOST_CLIMBING)) != 0) {
+    sprite = base + 1;
+  } else if ((flags & GHOST_WALKING) != 0) {
+    sprite = base + frame(time, 8, 2);
+  }
+  draw_character(assets, sprite, x, y + 1, (float)PLAYER_WIDTH,
+                 (float)PLAYER_HEIGHT, flip, 1, 1, (Color){200, 230, 255, 110});
 }
 
 void render_world(const Assets *assets, const Game *game, View view, int skin,

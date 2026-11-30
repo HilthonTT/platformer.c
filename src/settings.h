@@ -20,6 +20,8 @@ typedef struct {
   bool screen_shake;
   /* SETTINGS_LIVES lives per level, then game over. */
   bool lives;
+  /* Shows the best run of a level as a ghost. */
+  bool ghost;
 } Settings;
 
 Settings settings_default(void);

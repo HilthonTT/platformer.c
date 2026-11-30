@@ -23,6 +23,11 @@ void render_background(const Assets *assets, Theme theme, View view,
 void render_world(const Assets *assets, const Game *game, View view, int skin,
                   float time);
 
+/* Draws a see-through player at (x, y) with GHOST_ flags, for the ghost of
+   the best run. Call inside the same camera as render_world. */
+void render_ghost(const Assets *assets, float x, float y, unsigned flags,
+                  int skin, float time);
+
 /* The sprites used on the HUD and in menus. */
 enum {
   SPRITE_HEART_FULL = 44,
