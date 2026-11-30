@@ -1,0 +1,111 @@
+#ifndef PLATFORMER_LEVEL_H
+#define PLATFORMER_LEVEL_H
+
+#include <stdbool.h>
+
+/* A level is a short header followed by a text map, one character per tile:
+
+     title: Green Hills
+     theme: grass
+     ---
+     #  ground          B  block           =  one-way platform
+     H  ladder          ^  spikes          ~  water
+     ?  coin box        L  locked block    !  stops moving platforms
+     P  player start    D  exit door       c  checkpoint
+     o  coin            $  gem             +  heart
+     k  key             f  food            S  spring
+     w  walker          x  spiky walker    b  bat
+     g  spike ball      M  moving platform (horizontal, 3 tiles wide)
+     V  moving platform (vertical)         *  decoration
+     space or .  empty
+
+   Rows may differ in length; short rows are padded with empty tiles. */
+
+enum {
+  TILE_SIZE = 18,
+  LEVEL_MAX_WIDTH = 320,
+  LEVEL_MAX_HEIGHT = 48,
+  LEVEL_MAX_SPAWNS = 1024,
+  LEVEL_TITLE_MAX = 48,
+  LEVEL_MAX_GEMS = 8,
+};
+
+typedef enum {
+  TILE_EMPTY,
+  TILE_GROUND,
+  TILE_BLOCK,
+  TILE_PLATFORM,
+  TILE_LADDER,
+  TILE_SPIKES,
+  TILE_WATER,
+  TILE_BOX,
+  TILE_BOX_EMPTY,
+  TILE_LOCK,
+  TILE_STOP,
+} Tile;
+
+typedef enum {
+  THEME_GRASS,
+  THEME_SAND,
+  THEME_SNOW,
+  THEME_FARM,
+  THEME_CANDY,
+  THEME_FACTORY,
+  THEME_CASTLE,
+  THEME_COUNT,
+} Theme;
+
+typedef enum {
+  SPAWN_COIN,
+  SPAWN_GEM,
+  SPAWN_HEART,
+  SPAWN_KEY,
+  SPAWN_FOOD,
+  SPAWN_SPRING,
+  SPAWN_CHECKPOINT,
+  SPAWN_DOOR,
+  SPAWN_WALKER,
+  SPAWN_SPIKY,
+  SPAWN_BAT,
+  SPAWN_SAW,
+  SPAWN_PLATFORM_H,
+  SPAWN_PLATFORM_V,
+  SPAWN_DECOR,
+} SpawnType;
+
+typedef struct {
+  SpawnType type;
+  int x;
+  int y;
+} Spawn;
+
+typedef struct {
+  char title[LEVEL_TITLE_MAX];
+  Theme theme;
+  int width;
+  int height;
+  unsigned char tiles[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
+  Spawn spawns[LEVEL_MAX_SPAWNS];
+  int spawn_count;
+  int start_x;
+  int start_y;
+  int gem_count;
+  int coin_count;
+} Level;
+
+/* Parses text into level. On failure returns false and points err at a
+   static message. */
+bool level_parse(Level *level, const char *text, const char **err);
+
+/* The tile at (x, y). Outside the map the sides are solid walls and the top
+   and bottom are open, so the player can jump above the map and fall out of
+   it. */
+Tile level_tile(const Level *level, int x, int y);
+
+bool tile_is_solid(Tile tile);
+
+const char *theme_name(Theme theme);
+
+bool theme_from_name(const char *name, Theme *out);
+
+#endif

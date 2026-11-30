@@ -1,0 +1,330 @@
+#include "level.h"
+
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+static const char *const THEME_NAMES[THEME_COUNT] = {
+    "grass", "sand", "snow", "farm", "candy", "factory", "castle",
+};
+
+const char *theme_name(Theme theme) {
+  if ((int)theme < 0 || theme >= THEME_COUNT) {
+    return "grass";
+  }
+
+  return THEME_NAMES[theme];
+}
+
+bool theme_from_name(const char *name, Theme *out) {
+  for (int i = 0; i < THEME_COUNT; i++) {
+    if (strcmp(name, THEME_NAMES[i]) == 0) {
+      *out = (Theme)i;
+      return true;
+    }
+  }
+
+  return false;
+}
+
+bool tile_is_solid(Tile tile) {
+  return tile == TILE_GROUND || tile == TILE_BLOCK || tile == TILE_BOX ||
+         tile == TILE_BOX_EMPTY || tile == TILE_LOCK;
+}
+
+Tile level_tile(const Level *level, int x, int y) {
+  if (x < 0 || x >= level->width) {
+    return TILE_GROUND;
+  }
+
+  if (y < 0 || y >= level->height) {
+    return TILE_EMPTY;
+  }
+
+  return (Tile)level->tiles[y][x];
+}
+
+/* Copies the line starting at *p (without its line ending) into out and
+   advances *p past it. Returns the line length, or -1 at the end of text. */
+static int next_line(const char **p, char *out, int max) {
+  if (**p == '\0') {
+    return -1;
+  }
+
+  int len = 0;
+  while (**p != '\0' && **p != '\n') {
+    if (**p != '\r' && len < max - 1) {
+      out[len++] = **p;
+    }
+    (*p)++;
+  }
+
+  if (**p == '\n') {
+    (*p)++;
+  }
+
+  out[len] = '\0';
+  return len;
+}
+
+static char *trim(char *s) {
+  while (isspace((unsigned char)*s)) {
+    s++;
+  }
+
+  size_t len = strlen(s);
+  while (len > 0 && isspace((unsigned char)s[len - 1])) {
+    s[--len] = '\0';
+  }
+
+  return s;
+}
+
+static bool parse_header_line(Level *level, char *line, const char **err) {
+  char *colon = strchr(line, ':');
+  if (colon == NULL) {
+    *err = "header lines must look like 'key: value'";
+    return false;
+  }
+
+  *colon = '\0';
+  const char *key = trim(line);
+  const char *value = trim(colon + 1);
+
+  if (strcmp(key, "title") == 0) {
+    snprintf(level->title, sizeof(level->title), "%s", value);
+  } else if (strcmp(key, "theme") == 0) {
+    if (!theme_from_name(value, &level->theme)) {
+      *err = "unknown theme";
+      return false;
+    }
+  } else {
+    *err = "unknown header key";
+    return false;
+  }
+
+  return true;
+}
+
+static bool add_spawn(Level *level, SpawnType type, int x, int y,
+                      const char **err) {
+  if (level->spawn_count >= LEVEL_MAX_SPAWNS) {
+    *err = "too many objects";
+    return false;
+  }
+
+  level->spawns[level->spawn_count++] = (Spawn){.type = type, .x = x, .y = y};
+  return true;
+}
+
+static bool tile_for_char(char c, Tile *out) {
+  switch (c) {
+  case '#':
+    *out = TILE_GROUND;
+    return true;
+  case 'B':
+    *out = TILE_BLOCK;
+    return true;
+  case '=':
+    *out = TILE_PLATFORM;
+    return true;
+  case 'H':
+    *out = TILE_LADDER;
+    return true;
+  case '^':
+    *out = TILE_SPIKES;
+    return true;
+  case '~':
+    *out = TILE_WATER;
+    return true;
+  case '?':
+    *out = TILE_BOX;
+    return true;
+  case 'L':
+    *out = TILE_LOCK;
+    return true;
+  case '!':
+    *out = TILE_STOP;
+    return true;
+  default:
+    return false;
+  }
+}
+
+static bool spawn_for_char(char c, SpawnType *out) {
+  static const struct {
+    char c;
+    SpawnType type;
+  } MAP[] = {
+      {'o', SPAWN_COIN},       {'$', SPAWN_GEM},        {'+', SPAWN_HEART},
+      {'k', SPAWN_KEY},        {'f', SPAWN_FOOD},       {'S', SPAWN_SPRING},
+      {'c', SPAWN_CHECKPOINT}, {'D', SPAWN_DOOR},       {'w', SPAWN_WALKER},
+      {'x', SPAWN_SPIKY},      {'b', SPAWN_BAT},        {'g', SPAWN_SAW},
+      {'M', SPAWN_PLATFORM_H}, {'V', SPAWN_PLATFORM_V}, {'*', SPAWN_DECOR},
+  };
+
+  for (size_t i = 0; i < sizeof(MAP) / sizeof(MAP[0]); i++) {
+    if (MAP[i].c == c) {
+      *out = MAP[i].type;
+      return true;
+    }
+  }
+
+  return false;
+}
+
+static bool parse_cell(Level *level, char c, int x, int y, bool *has_start,
+                       bool *has_door, const char **err) {
+  Tile tile;
+  if (c == ' ' || c == '.') {
+    return true;
+  }
+
+  if (tile_for_char(c, &tile)) {
+    level->tiles[y][x] = (unsigned char)tile;
+    return true;
+  }
+
+  if (c == 'P') {
+    if (*has_start) {
+      *err = "more than one player start";
+      return false;
+    }
+    *has_start = true;
+    level->start_x = x;
+    level->start_y = y;
+    return true;
+  }
+
+  SpawnType type;
+  if (!spawn_for_char(c, &type)) {
+    *err = "unknown character in map";
+    return false;
+  }
+
+  if (type == SPAWN_DOOR) {
+    *has_door = true;
+  } else if (type == SPAWN_GEM) {
+    if (level->gem_count >= LEVEL_MAX_GEMS) {
+      *err = "too many gems";
+      return false;
+    }
+    level->gem_count++;
+  } else if (type == SPAWN_COIN) {
+    level->coin_count++;
+  }
+
+  return add_spawn(level, type, x, y, err);
+}
+
+bool level_parse(Level *level, const char *text, const char **err) {
+  static char line[LEVEL_MAX_WIDTH * 4];
+  const char *dummy;
+  if (err == NULL) {
+    err = &dummy;
+  }
+
+  memset(level, 0, sizeof(*level));
+  snprintf(level->title, sizeof(level->title), "Untitled");
+
+  const char *p = text;
+  bool in_map = false;
+  int len;
+
+  while (!in_map && (len = next_line(&p, line, (int)sizeof(line))) >= 0) {
+    char *trimmed = trim(line);
+    if (trimmed[0] == '\0' || trimmed[0] == ';') {
+      continue;
+    }
+
+    if (strcmp(trimmed, "---") == 0) {
+      in_map = true;
+    } else if (!parse_header_line(level, trimmed, err)) {
+      return false;
+    }
+  }
+
+  if (!in_map) {
+    *err = "missing '---' line before the map";
+    return false;
+  }
+
+  bool has_start = false;
+  bool has_door = false;
+  int y = 0;
+
+  while ((len = next_line(&p, line, (int)sizeof(line))) >= 0) {
+    if (len > LEVEL_MAX_WIDTH) {
+      *err = "map is too wide";
+      return false;
+    }
+
+    if (y >= LEVEL_MAX_HEIGHT) {
+      *err = "map is too tall";
+      return false;
+    }
+
+    for (int x = 0; x < len; x++) {
+      if (!parse_cell(level, line[x], x, y, &has_start, &has_door, err)) {
+        return false;
+      }
+    }
+
+    if (len > level->width) {
+      level->width = len;
+    }
+    y++;
+  }
+
+  /* Blank trailing lines add nothing. */
+  level->height = y;
+  while (level->height > 0) {
+    bool blank = true;
+    for (int x = 0; x < level->width; x++) {
+      if (level->tiles[level->height - 1][x] != TILE_EMPTY) {
+        blank = false;
+        break;
+      }
+    }
+
+    for (int i = 0; blank && i < level->spawn_count; i++) {
+      if (level->spawns[i].y == level->height - 1) {
+        blank = false;
+      }
+    }
+
+    if (!blank || (has_start && level->start_y == level->height - 1)) {
+      break;
+    }
+    level->height--;
+  }
+
+  /* An object drawn inside a pool sits in water, not in a dry hole. */
+  for (int i = 0; i < level->spawn_count; i++) {
+    int sx = level->spawns[i].x;
+    int sy = level->spawns[i].y;
+    if (level->tiles[sy][sx] == TILE_EMPTY &&
+        (level_tile(level, sx - 1, sy) == TILE_WATER ||
+         level_tile(level, sx + 1, sy) == TILE_WATER ||
+         level_tile(level, sx, sy - 1) == TILE_WATER)) {
+      level->tiles[sy][sx] = TILE_WATER;
+    }
+  }
+
+  if (level->width == 0 || level->height == 0) {
+    *err = "empty map";
+    return false;
+  }
+
+  if (!has_start) {
+    *err = "map has no player start 'P'";
+    return false;
+  }
+
+  if (!has_door) {
+    *err = "map has no exit door 'D'";
+    return false;
+  }
+
+  return true;
+}

@@ -1,0 +1,250 @@
+#include "game.h"
+#include "level.h"
+#include "levels.h"
+#include "test.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/* A rough check that every built-in level can be finished: from the start,
+   flood the cells the player could stand in, joined when one is within a
+   jump of another, and expect the door and every gem to be in reach. It
+   ignores ceilings, so it catches gaps that are too wide or ledges that are
+   too high, not every mistake. */
+
+enum {
+  JUMP_RISE = 3,
+  SPRING_RISE = 8,
+  JUMP_REACH = 4,
+};
+
+static Level level;
+static bool stand[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
+static bool spring[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
+static bool reached[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
+
+static bool blocked(int x, int y) {
+  Tile tile = level_tile(&level, x, y);
+  return tile != TILE_LOCK && tile_is_solid(tile);
+}
+
+static bool supports(int x, int y) {
+  Tile tile = level_tile(&level, x, y);
+  return blocked(x, y) || tile == TILE_PLATFORM || tile == TILE_LADDER;
+}
+
+static bool stops(int x, int y) {
+  return blocked(x, y) || level_tile(&level, x, y) == TILE_STOP;
+}
+
+static void mark(int x, int y) {
+  if (x >= 0 && x < level.width && y >= 0 && y < level.height) {
+    stand[y][x] = true;
+  }
+}
+
+static void mark_platform_paths(void) {
+  for (int i = 0; i < level.spawn_count; i++) {
+    const Spawn *s = &level.spawns[i];
+    if (s->type == SPAWN_PLATFORM_H) {
+      int left = s->x;
+      while (left > 0 && !stops(left - 1, s->y)) {
+        left--;
+      }
+      int right = s->x + 2;
+      while (right < level.width - 1 && !stops(right + 1, s->y)) {
+        right++;
+      }
+      for (int x = left; x <= right; x++) {
+        mark(x, s->y - 1);
+      }
+    } else if (s->type == SPAWN_PLATFORM_V) {
+      int top = s->y;
+      while (top > 0 && !stops(s->x, top - 1) && !stops(s->x + 2, top - 1)) {
+        top--;
+      }
+      int bottom = s->y;
+      while (bottom < level.height - 1 && !stops(s->x, bottom + 1) &&
+             !stops(s->x + 2, bottom + 1)) {
+        bottom++;
+      }
+      for (int y = top; y <= bottom; y++) {
+        for (int x = s->x; x <= s->x + 2; x++) {
+          mark(x, y - 1);
+        }
+      }
+    } else if (s->type == SPAWN_SPRING) {
+      spring[s->y][s->x] = true;
+    }
+  }
+}
+
+static void find_standing_cells(void) {
+  memset(stand, 0, sizeof(stand));
+  memset(spring, 0, sizeof(spring));
+
+  for (int y = 0; y < level.height; y++) {
+    for (int x = 0; x < level.width; x++) {
+      Tile tile = level_tile(&level, x, y);
+      if (blocked(x, y) || tile == TILE_SPIKES) {
+        continue;
+      }
+      if (supports(x, y + 1) || tile == TILE_LADDER || tile == TILE_WATER) {
+        stand[y][x] = true;
+      }
+    }
+  }
+
+  mark_platform_paths();
+}
+
+static bool can_move(int sx, int sy, int tx, int ty) {
+  int dx = abs(tx - sx);
+  int rise = sy - ty;
+  if (rise > 0) {
+    return rise <= (spring[sy][sx] ? SPRING_RISE : JUMP_RISE) &&
+           dx <= JUMP_REACH;
+  }
+
+  return dx <= JUMP_REACH - rise;
+}
+
+static void flood(void) {
+  static int queue[LEVEL_MAX_WIDTH * LEVEL_MAX_HEIGHT][2];
+  memset(reached, 0, sizeof(reached));
+
+  int head = 0;
+  int tail = 0;
+  reached[level.start_y][level.start_x] = true;
+  queue[tail][0] = level.start_x;
+  queue[tail++][1] = level.start_y;
+  stand[level.start_y][level.start_x] = true;
+
+  while (head < tail) {
+    int sx = queue[head][0];
+    int sy = queue[head++][1];
+
+    for (int ty = 0; ty < level.height; ty++) {
+      for (int tx = 0; tx < level.width; tx++) {
+        if (stand[ty][tx] && !reached[ty][tx] && can_move(sx, sy, tx, ty)) {
+          reached[ty][tx] = true;
+          queue[tail][0] = tx;
+          queue[tail++][1] = ty;
+        }
+      }
+    }
+  }
+}
+
+/* Whether the player can touch the cell (x, y) from somewhere reachable. */
+static bool touchable(int x, int y) {
+  for (int sy = y; sy <= y + JUMP_RISE && sy < level.height; sy++) {
+    for (int sx = x - JUMP_REACH; sx <= x + JUMP_REACH; sx++) {
+      if (sx >= 0 && sx < level.width && reached[sy][sx]) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+static void test_every_level_parses(void) {
+  EXPECT(levels_count() >= 8);
+  EXPECT(levels_get(-1) == NULL);
+  EXPECT(levels_get(levels_count()) == NULL);
+
+  for (int i = 0; i < levels_count(); i++) {
+    const char *err = "";
+    bool ok = level_parse(&level, levels_get(i), &err);
+    if (!ok) {
+      fprintf(stderr, "  level %d: %s\n", i + 1, err);
+    }
+    EXPECT(ok);
+    EXPECT(strcmp(level.title, "Untitled") != 0);
+    EXPECT_EQ(level.gem_count, 3);
+    EXPECT(level.height * TILE_SIZE >= 15 * TILE_SIZE);
+  }
+}
+
+static void test_every_level_has_keys_for_its_locks(void) {
+  for (int i = 0; i < levels_count(); i++) {
+    EXPECT(level_parse(&level, levels_get(i), NULL));
+    int keys = 0;
+    int locks = 0;
+    for (int s = 0; s < level.spawn_count; s++) {
+      keys += level.spawns[s].type == SPAWN_KEY;
+    }
+    for (int y = 0; y < level.height; y++) {
+      for (int x = 0; x < level.width; x++) {
+        locks += level.tiles[y][x] == TILE_LOCK;
+      }
+    }
+    EXPECT(keys >= locks);
+  }
+}
+
+static void test_every_level_looks_finishable(void) {
+  for (int i = 0; i < levels_count(); i++) {
+    EXPECT(level_parse(&level, levels_get(i), NULL));
+    find_standing_cells();
+    flood();
+
+    for (int s = 0; s < level.spawn_count; s++) {
+      const Spawn *spawn = &level.spawns[s];
+      if (spawn->type != SPAWN_DOOR && spawn->type != SPAWN_GEM &&
+          spawn->type != SPAWN_KEY) {
+        continue;
+      }
+
+      bool ok = touchable(spawn->x, spawn->y);
+      if (!ok) {
+        fprintf(stderr, "  level %d: cannot reach (%d, %d)\n", i + 1, spawn->x,
+                spawn->y);
+      }
+      EXPECT(ok);
+    }
+  }
+}
+
+/* Plays each level for a while with no input: nothing should crash and the
+   player should not die just standing at the start. */
+static void test_every_level_is_safe_at_the_start(void) {
+  static Game game;
+  GameInput none = {0};
+
+  for (int i = 0; i < levels_count(); i++) {
+    EXPECT(level_parse(&level, levels_get(i), NULL));
+    game_init(&game, &level);
+    for (int step = 0; step < 600; step++) {
+      game_step(&game, &none);
+    }
+    EXPECT_EQ(game.deaths, 0);
+    EXPECT(game.player.on_ground);
+  }
+}
+
+/* Water on the bottom row would let the player sink out of the map. */
+static void test_every_pool_has_a_floor(void) {
+  for (int i = 0; i < levels_count(); i++) {
+    EXPECT(level_parse(&level, levels_get(i), NULL));
+    for (int x = 0; x < level.width; x++) {
+      bool ok = level_tile(&level, x, level.height - 1) != TILE_WATER;
+      if (!ok) {
+        fprintf(stderr, "  level %d: water without a floor at x %d\n", i + 1,
+                x);
+      }
+      EXPECT(ok);
+    }
+  }
+}
+
+int main(void) {
+  RUN_TEST(test_every_level_parses);
+  RUN_TEST(test_every_level_has_keys_for_its_locks);
+  RUN_TEST(test_every_level_looks_finishable);
+  RUN_TEST(test_every_level_is_safe_at_the_start);
+  RUN_TEST(test_every_pool_has_a_floor);
+
+  return TEST_REPORT();
+}

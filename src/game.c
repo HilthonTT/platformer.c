@@ -1,0 +1,840 @@
+#include "game.h"
+
+#include <math.h>
+#include <string.h>
+
+/* Movement tuning, in pixels and seconds. A jump rises about 3.4 tiles and
+   clears gaps of about 4 tiles. */
+static const float RUN_SPEED = 105.0f;
+static const float GROUND_ACCEL = 1000.0f;
+static const float AIR_ACCEL = 700.0f;
+static const float GROUND_FRICTION = 1100.0f;
+static const float AIR_FRICTION = 350.0f;
+static const float GRAVITY = 950.0f;
+static const float JUMP_SPEED = 340.0f;
+static const float JUMP_CUT = 0.45f;
+static const float MAX_FALL = 400.0f;
+static const float COYOTE_TIME = 0.1f;
+static const float JUMP_BUFFER = 0.12f;
+static const float SPRING_SPEED = 540.0f;
+static const float STOMP_BOUNCE = 240.0f;
+static const float STOMP_BOUNCE_HELD = 340.0f;
+static const float CLIMB_SPEED = 75.0f;
+static const float WATER_GRAVITY = 0.3f;
+static const float WATER_MAX_FALL = 70.0f;
+static const float WATER_SPEED = 0.6f;
+static const float SWIM_STROKE = 170.0f;
+static const float SWIM_LEAP = 300.0f;
+static const float HURT_TIME = 1.5f;
+static const float RESPAWN_SAFE_TIME = 1.0f;
+static const float DYING_TIME = 0.4f;
+
+static const float WALKER_SPEED = 30.0f;
+static const float SPIKY_SPEED = 22.0f;
+static const float BAT_SPEED = 40.0f;
+static const float BAT_RANGE = 3.0f * TILE_SIZE;
+static const float SAW_SPEED = 45.0f;
+static const float SAW_RANGE = 5.0f * TILE_SIZE;
+static const float PLATFORM_SPEED = 40.0f;
+
+static const float PW = (float)PLAYER_WIDTH;
+static const float PH = (float)PLAYER_HEIGHT;
+static const float T = (float)TILE_SIZE;
+/* Keeps a box edge that sits exactly on a tile boundary out of the next
+   tile. */
+static const float EDGE = 0.01f;
+
+static int tile_of(float v) {
+  return (int)floorf(v / T);
+}
+
+static float approach(float value, float target, float step) {
+  if (value < target) {
+    return value + step < target ? value + step : target;
+  }
+
+  return value - step > target ? value - step : target;
+}
+
+static bool overlaps(float ax, float ay, float aw, float ah, float bx, float by,
+                     float bw, float bh) {
+  return ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
+}
+
+static void emit(Game *game, EventType type, float x, float y) {
+  if (game->event_count < GAME_MAX_EVENTS) {
+    game->events[game->event_count++] = (GameEvent){type, x, y};
+  }
+}
+
+Tile game_tile(const Game *game, int x, int y) {
+  return level_tile(&game->level, x, y);
+}
+
+int game_gems_collected(const Game *game) {
+  int count = 0;
+  for (unsigned g = game->gems; g != 0; g >>= 1) {
+    count += (int)(g & 1u);
+  }
+
+  return count;
+}
+
+/* A one-way tile the player can stand on but pass through from below: a
+   platform, or the top rung of a ladder. */
+static bool is_one_way(const Game *game, int tx, int ty) {
+  Tile tile = game_tile(game, tx, ty);
+  return tile == TILE_PLATFORM ||
+         (tile == TILE_LADDER && game_tile(game, tx, ty - 1) != TILE_LADDER);
+}
+
+/* Whether any solid tile (or, with stops, a stop marker) overlaps the box. */
+static bool box_hits_tiles(const Game *game, float x, float y, float w, float h,
+                           bool stops) {
+  for (int ty = tile_of(y); ty <= tile_of(y + h - EDGE); ty++) {
+    for (int tx = tile_of(x); tx <= tile_of(x + w - EDGE); tx++) {
+      Tile tile = game_tile(game, tx, ty);
+      if (tile_is_solid(tile) || (stops && tile == TILE_STOP)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+static void spawn_entity(Game *game, const Spawn *spawn, int *gem_slot) {
+  if (game->entity_count >= GAME_MAX_ENTITIES) {
+    return;
+  }
+
+  float tx = (float)spawn->x * T;
+  float ty = (float)spawn->y * T;
+  Entity e = {
+      .type = (EntityType)spawn->type,
+      .alive = true,
+      .dir = -1,
+      .tx = spawn->x,
+      .ty = spawn->y,
+  };
+
+  switch (e.type) {
+  case ENT_COIN:
+    e.x = tx + 4, e.y = ty + 4, e.w = 10, e.h = 10;
+    break;
+  case ENT_GEM:
+    e.x = tx + 3, e.y = ty + 3, e.w = 12, e.h = 12;
+    e.index = (*gem_slot)++;
+    break;
+  case ENT_HEART:
+  case ENT_KEY:
+  case ENT_FOOD:
+    e.x = tx + 3, e.y = ty + 3, e.w = 12, e.h = 12;
+    break;
+  case ENT_SPRING:
+    e.x = tx + 1, e.y = ty + 9, e.w = 16, e.h = 9;
+    break;
+  case ENT_CHECKPOINT:
+    e.x = tx + 3, e.y = ty, e.w = 12, e.h = T;
+    break;
+  case ENT_DOOR:
+    e.x = tx + 4, e.y = ty, e.w = 10, e.h = T;
+    break;
+  case ENT_WALKER:
+    e.x = tx + 2, e.y = ty + 7, e.w = 14, e.h = 11;
+    break;
+  case ENT_SPIKY:
+    e.x = tx + 2, e.y = ty + 5, e.w = 14, e.h = 13;
+    break;
+  case ENT_BAT:
+    e.x = tx + 2, e.y = ty + 4, e.w = 14, e.h = 10;
+    break;
+  case ENT_SAW:
+    e.x = tx + 1, e.y = ty + 1, e.w = 16, e.h = 16;
+    e.dir = 1;
+    break;
+  case ENT_PLATFORM_H:
+    e.x = tx, e.y = ty, e.w = 3 * T, e.h = 8;
+    e.dir = 1;
+    break;
+  case ENT_PLATFORM_V:
+    e.x = tx, e.y = ty, e.w = 3 * T, e.h = 8;
+    break;
+  case ENT_DECOR:
+    e.x = tx, e.y = ty, e.w = T, e.h = T;
+    break;
+  }
+
+  e.home_x = e.x;
+  e.home_y = e.y;
+  game->entities[game->entity_count++] = e;
+}
+
+static void place_player(Game *game) {
+  Player *p = &game->player;
+  p->x = game->respawn_x;
+  p->y = game->respawn_y;
+  p->vx = 0;
+  p->vy = 0;
+  p->hp = GAME_MAX_HP;
+  p->on_ground = false;
+  p->climbing = false;
+  p->in_water = false;
+  p->platform = -1;
+  p->coyote = 0;
+  p->jump_buffer = 0;
+  p->jumping = false;
+  p->walk_time = 0;
+}
+
+void game_init(Game *game, const Level *level) {
+  memset(game, 0, sizeof(*game));
+  game->level = *level;
+
+  int gem_slot = 0;
+  for (int i = 0; i < level->spawn_count; i++) {
+    spawn_entity(game, &level->spawns[i], &gem_slot);
+  }
+
+  game->respawn_x = (float)level->start_x * T + (T - PW) / 2;
+  game->respawn_y = (float)level->start_y * T + T - PH;
+  game->player.facing = 1;
+  place_player(game);
+  game->status = GAME_PLAYING;
+}
+
+/* A solid tile in the player's way. A locked block opens instead if the
+   player has a key. */
+static bool blocks_player(Game *game, int tx, int ty) {
+  Tile tile = game_tile(game, tx, ty);
+  if (tile == TILE_LOCK && game->keys > 0 && ty >= 0 &&
+      ty < game->level.height && tx >= 0 && tx < game->level.width) {
+    game->level.tiles[ty][tx] = TILE_EMPTY;
+    game->keys--;
+    emit(game, EVENT_UNLOCK, ((float)tx + 0.5f) * T, ((float)ty + 0.5f) * T);
+    return false;
+  }
+
+  return tile_is_solid(tile);
+}
+
+static void move_player_x(Game *game, float dx) {
+  Player *p = &game->player;
+  p->x += dx;
+
+  int top = tile_of(p->y);
+  int bottom = tile_of(p->y + PH - EDGE);
+
+  if (dx > 0) {
+    int tx = tile_of(p->x + PW - EDGE);
+    for (int ty = top; ty <= bottom; ty++) {
+      if (blocks_player(game, tx, ty)) {
+        p->x = (float)tx * T - PW;
+        p->vx = 0;
+        return;
+      }
+    }
+  } else if (dx < 0) {
+    int tx = tile_of(p->x);
+    for (int ty = top; ty <= bottom; ty++) {
+      if (blocks_player(game, tx, ty)) {
+        p->x = (float)(tx + 1) * T;
+        p->vx = 0;
+        return;
+      }
+    }
+  }
+}
+
+static void hit_box(Game *game, int tx, int ty) {
+  game->level.tiles[ty][tx] = TILE_BOX_EMPTY;
+  game->coins++;
+  game->score += SCORE_COIN;
+  emit(game, EVENT_BOX, ((float)tx + 0.5f) * T, (float)ty * T);
+}
+
+/* Moves the player vertically. Returns true if they landed on something. */
+static bool move_player_y(Game *game, float dy, bool drop_through) {
+  Player *p = &game->player;
+  float prev_bottom = p->y + PH;
+  p->y += dy;
+
+  int left = tile_of(p->x);
+  int right = tile_of(p->x + PW - EDGE);
+
+  if (dy < 0) {
+    int ty = tile_of(p->y);
+    bool bumped = false;
+    for (int tx = left; tx <= right; tx++) {
+      if (blocks_player(game, tx, ty)) {
+        if (game_tile(game, tx, ty) == TILE_BOX) {
+          hit_box(game, tx, ty);
+        }
+        bumped = true;
+      }
+    }
+
+    if (bumped) {
+      p->y = (float)(ty + 1) * T;
+      p->vy = 0;
+      p->jumping = false;
+    }
+    return false;
+  }
+
+  if (dy <= 0) {
+    return false;
+  }
+
+  int ty = tile_of(p->y + PH - EDGE);
+  float top = (float)ty * T;
+
+  for (int tx = left; tx <= right; tx++) {
+    if (blocks_player(game, tx, ty)) {
+      p->y = top - PH;
+      p->vy = 0;
+      return true;
+    }
+  }
+
+  if (!drop_through && prev_bottom <= top + 0.5f) {
+    for (int tx = left; tx <= right; tx++) {
+      if (is_one_way(game, tx, ty)) {
+        p->y = top - PH;
+        p->vy = 0;
+        return true;
+      }
+    }
+  }
+
+  for (int i = 0; i < game->entity_count; i++) {
+    const Entity *e = &game->entities[i];
+    if (e->type != ENT_PLATFORM_H && e->type != ENT_PLATFORM_V) {
+      continue;
+    }
+
+    float prev_top = e->y - e->vy * GAME_DT;
+    if (prev_bottom <= prev_top + 0.5f && p->y + PH >= e->y &&
+        p->x < e->x + e->w && e->x < p->x + PW) {
+      p->y = e->y - PH;
+      p->vy = 0;
+      p->platform = i;
+      return true;
+    }
+  }
+
+  return false;
+}
+
+static void die(Game *game, bool pop) {
+  Player *p = &game->player;
+  game->status = GAME_DEAD;
+  game->status_time = 0;
+  game->deaths++;
+  p->hp = 0;
+  p->vx = 0;
+  p->vy = pop ? -280.0f : 0.0f;
+  p->climbing = false;
+  emit(game, EVENT_DIE, p->x + PW / 2, p->y + PH / 2);
+}
+
+static void hurt(Game *game, float from_x) {
+  Player *p = &game->player;
+  if (p->invulnerable > 0 || game->status != GAME_PLAYING) {
+    return;
+  }
+
+  p->hp--;
+  if (p->hp <= 0) {
+    die(game, true);
+    return;
+  }
+
+  emit(game, EVENT_HURT, p->x + PW / 2, p->y + PH / 2);
+  p->invulnerable = HURT_TIME;
+  p->vy = -220.0f;
+  p->vx = p->x + PW / 2 < from_x ? -130.0f : 130.0f;
+  p->climbing = false;
+  p->jumping = false;
+  p->platform = -1;
+  p->on_ground = false;
+}
+
+static void start_jump(Game *game, float speed) {
+  Player *p = &game->player;
+  p->vy = -speed;
+  p->jumping = true;
+  p->coyote = 0;
+  p->jump_buffer = 0;
+  p->on_ground = false;
+  p->platform = -1;
+  emit(game, EVENT_JUMP, p->x + PW / 2, p->y + PH);
+}
+
+/* Returns true while the player is on a ladder and handled by it. */
+static bool update_climbing(Game *game, const GameInput *input,
+                            bool jump_pressed) {
+  Player *p = &game->player;
+  int cx = tile_of(p->x + PW / 2);
+  int cy = tile_of(p->y + PH / 2);
+  int feet = tile_of(p->y + PH - EDGE);
+  bool on_ladder = game_tile(game, cx, cy) == TILE_LADDER ||
+                   game_tile(game, cx, feet) == TILE_LADDER;
+  bool ladder_below =
+      game_tile(game, cx, tile_of(p->y + PH + 1)) == TILE_LADDER;
+
+  if (!p->climbing) {
+    bool grab_up = input->up && game_tile(game, cx, cy) == TILE_LADDER;
+    bool grab_down = input->down && p->on_ground && ladder_below;
+    if (!grab_up && !grab_down) {
+      return false;
+    }
+
+    p->climbing = true;
+    p->jumping = false;
+    p->platform = -1;
+    p->x = (float)cx * T + (T - PW) / 2;
+  } else if (!on_ladder && !ladder_below) {
+    p->climbing = false;
+    return false;
+  }
+
+  if (jump_pressed) {
+    p->climbing = false;
+    start_jump(game, JUMP_SPEED * 0.85f);
+    return false;
+  }
+
+  /* On a ladder the player stays centred on it, so a ladder through a hole
+     in the floor cannot catch their head; left and right only turn them, and
+     jumping gets off. */
+  float dir = (input->right ? 1.0f : 0.0f) - (input->left ? 1.0f : 0.0f);
+  float climb = (input->down ? 1.0f : 0.0f) - (input->up ? 1.0f : 0.0f);
+  if (dir != 0) {
+    p->facing = dir > 0 ? 1 : -1;
+  }
+  p->x = (float)cx * T + (T - PW) / 2;
+  p->vx = 0;
+  p->vy = climb * CLIMB_SPEED;
+
+  p->on_ground = move_player_y(game, p->vy * GAME_DT, true);
+  if (p->on_ground) {
+    p->climbing = false;
+    return true;
+  }
+
+  /* Climbed past the top rung: step off onto it. */
+  cx = tile_of(p->x + PW / 2);
+  cy = tile_of(p->y + PH / 2);
+  feet = tile_of(p->y + PH - EDGE);
+  if (input->up && game_tile(game, cx, cy) != TILE_LADDER &&
+      game_tile(game, cx, feet) == TILE_LADDER && is_one_way(game, cx, feet)) {
+    p->y = (float)feet * T - PH;
+    p->vy = 0;
+    p->climbing = false;
+    p->on_ground = true;
+    return true;
+  }
+
+  on_ladder = game_tile(game, cx, cy) == TILE_LADDER ||
+              game_tile(game, cx, feet) == TILE_LADDER;
+  if (!on_ladder) {
+    p->climbing = false;
+  }
+
+  return true;
+}
+
+static void update_player(Game *game, const GameInput *input) {
+  Player *p = &game->player;
+  bool jump_pressed = input->jump && !p->jump_held;
+  p->jump_held = input->jump;
+
+  if (p->invulnerable > 0) {
+    p->invulnerable -= GAME_DT;
+  }
+
+  bool was_in_water = p->in_water;
+  int cx = tile_of(p->x + PW / 2);
+  int cy = tile_of(p->y + PH / 2);
+  p->in_water = game_tile(game, cx, cy) == TILE_WATER;
+  if (p->in_water && !was_in_water && p->vy > 60.0f) {
+    emit(game, EVENT_SPLASH, p->x + PW / 2, p->y + PH);
+  }
+
+  if (update_climbing(game, input, jump_pressed)) {
+    p->walk_time = 0;
+    return;
+  }
+
+  float dir = (input->right ? 1.0f : 0.0f) - (input->left ? 1.0f : 0.0f);
+  float max_speed = RUN_SPEED * (p->in_water ? WATER_SPEED : 1.0f);
+  float rate;
+  if (dir != 0) {
+    rate = p->on_ground ? GROUND_ACCEL : AIR_ACCEL;
+    /* Turning around is snappier than speeding up. */
+    if (p->vx * dir < 0) {
+      rate *= 2.0f;
+    }
+    p->facing = dir > 0 ? 1 : -1;
+  } else {
+    rate = p->on_ground ? GROUND_FRICTION : AIR_FRICTION;
+  }
+  p->vx = approach(p->vx, dir * max_speed, rate * GAME_DT);
+
+  p->coyote = p->on_ground ? COYOTE_TIME : p->coyote - GAME_DT;
+  p->jump_buffer = jump_pressed ? JUMP_BUFFER : p->jump_buffer - GAME_DT;
+
+  float gravity = GRAVITY;
+  float max_fall = MAX_FALL;
+  if (p->in_water) {
+    gravity *= WATER_GRAVITY;
+    max_fall = WATER_MAX_FALL;
+    if (jump_pressed) {
+      bool surface = game_tile(game, cx, cy - 1) != TILE_WATER;
+      start_jump(game, surface ? SWIM_LEAP : SWIM_STROKE);
+      p->jumping = false;
+    }
+  } else if (p->jump_buffer > 0 && p->coyote > 0) {
+    start_jump(game, JUMP_SPEED);
+  }
+
+  if (p->jumping && (!input->jump || p->vy >= 0)) {
+    if (p->vy < 0) {
+      p->vy *= JUMP_CUT;
+    }
+    p->jumping = false;
+  }
+
+  p->vy += gravity * GAME_DT;
+  if (p->vy > max_fall) {
+    p->vy = max_fall;
+  }
+
+  move_player_x(game, p->vx * GAME_DT);
+
+  bool was_on_ground = p->on_ground;
+  float fall_speed = p->vy;
+  p->platform = -1;
+  p->on_ground = move_player_y(game, p->vy * GAME_DT, input->down);
+  if (p->on_ground && !was_on_ground && fall_speed > 150.0f) {
+    emit(game, EVENT_LAND, p->x + PW / 2, p->y + PH);
+  }
+
+  if (p->on_ground && fabsf(p->vx) > 10.0f) {
+    p->walk_time += GAME_DT;
+  } else {
+    p->walk_time = 0;
+  }
+}
+
+static void update_platform(Game *game, Entity *e) {
+  float old_x = e->x;
+  float old_y = e->y;
+  float step = PLATFORM_SPEED * GAME_DT * (float)e->dir;
+
+  if (e->type == ENT_PLATFORM_H) {
+    if (box_hits_tiles(game, e->x + step, e->y, e->w, e->h, true)) {
+      e->dir = -e->dir;
+    } else {
+      e->x += step;
+    }
+  } else {
+    if (box_hits_tiles(game, e->x, e->y + step, e->w, e->h, true)) {
+      e->dir = -e->dir;
+    } else {
+      e->y += step;
+    }
+  }
+
+  e->vx = (e->x - old_x) / GAME_DT;
+  e->vy = (e->y - old_y) / GAME_DT;
+}
+
+static bool solid_or_one_way(const Game *game, int tx, int ty) {
+  return tile_is_solid(game_tile(game, tx, ty)) || is_one_way(game, tx, ty);
+}
+
+static void update_walker(Game *game, Entity *e, float speed) {
+  float step = speed * GAME_DT * (float)e->dir;
+  if (box_hits_tiles(game, e->x + step, e->y, e->w, e->h - 1, false)) {
+    e->dir = -e->dir;
+  } else {
+    e->x += step;
+  }
+
+  e->vy += GRAVITY * GAME_DT;
+  if (e->vy > MAX_FALL) {
+    e->vy = MAX_FALL;
+  }
+
+  float prev_bottom = e->y + e->h;
+  e->y += e->vy * GAME_DT;
+  int ty = tile_of(e->y + e->h - EDGE);
+  bool grounded = false;
+  for (int tx = tile_of(e->x); tx <= tile_of(e->x + e->w - EDGE); tx++) {
+    if (tile_is_solid(game_tile(game, tx, ty)) ||
+        (is_one_way(game, tx, ty) && prev_bottom <= (float)ty * T + 0.5f)) {
+      e->y = (float)ty * T - e->h;
+      e->vy = 0;
+      grounded = true;
+      break;
+    }
+  }
+
+  /* Turn around at ledges and before spikes. */
+  if (grounded) {
+    float front = e->dir > 0 ? e->x + e->w + 1 : e->x - 1;
+    int fx = tile_of(front);
+    int below = tile_of(e->y + e->h + 1);
+    if (!solid_or_one_way(game, fx, below) ||
+        game_tile(game, fx, below - 1) == TILE_SPIKES) {
+      e->dir = -e->dir;
+    }
+  }
+
+  if (e->y > (float)(game->level.height + 4) * T) {
+    e->alive = false;
+  }
+}
+
+static void update_entities(Game *game) {
+  for (int i = 0; i < game->entity_count; i++) {
+    Entity *e = &game->entities[i];
+    if (!e->alive) {
+      continue;
+    }
+
+    e->t += GAME_DT;
+    if (e->timer > 0) {
+      e->timer -= GAME_DT;
+    }
+
+    if (e->dying) {
+      if (e->timer <= 0) {
+        e->alive = false;
+      }
+      continue;
+    }
+
+    switch (e->type) {
+    case ENT_PLATFORM_H:
+    case ENT_PLATFORM_V:
+      update_platform(game, e);
+      break;
+    case ENT_WALKER:
+      update_walker(game, e, WALKER_SPEED);
+      break;
+    case ENT_SPIKY:
+      update_walker(game, e, SPIKY_SPEED);
+      break;
+    case ENT_BAT: {
+      float step = BAT_SPEED * GAME_DT * (float)e->dir;
+      if (box_hits_tiles(game, e->x + step, e->y, e->w, e->h, false) ||
+          fabsf(e->x + step - e->home_x) > BAT_RANGE) {
+        e->dir = -e->dir;
+      } else {
+        e->x += step;
+      }
+      e->y = e->home_y + sinf(e->t * 4.0f) * 5.0f;
+      break;
+    }
+    case ENT_SAW: {
+      float step = SAW_SPEED * GAME_DT * (float)e->dir;
+      if (box_hits_tiles(game, e->x, e->y + step, e->w, e->h, true) ||
+          fabsf(e->y + step - e->home_y) > SAW_RANGE) {
+        e->dir = -e->dir;
+      } else {
+        e->y += step;
+      }
+      break;
+    }
+    default:
+      break;
+    }
+  }
+}
+
+/* Moves the player along with the platform they stand on. */
+static void carry_player(Game *game) {
+  Player *p = &game->player;
+  if (p->platform < 0 || !p->on_ground) {
+    return;
+  }
+
+  const Entity *e = &game->entities[p->platform];
+  move_player_x(game, e->vx * GAME_DT);
+  if (p->x < e->x + e->w && e->x < p->x + PW) {
+    p->y = e->y - PH;
+  }
+}
+
+static void bounce(Game *game, float speed, bool held) {
+  Player *p = &game->player;
+  p->vy = -speed;
+  p->jumping = held;
+  p->on_ground = false;
+  p->platform = -1;
+  p->coyote = 0;
+}
+
+static void touch_entity(Game *game, Entity *e, float prev_bottom,
+                         const GameInput *input) {
+  Player *p = &game->player;
+  float ex = e->x + e->w / 2;
+  float ey = e->y + e->h / 2;
+
+  switch (e->type) {
+  case ENT_COIN:
+    e->alive = false;
+    game->coins++;
+    game->score += SCORE_COIN;
+    emit(game, EVENT_COIN, ex, ey);
+    break;
+  case ENT_GEM:
+    e->alive = false;
+    game->gems |= 1u << e->index;
+    game->score += SCORE_GEM;
+    emit(game, EVENT_GEM, ex, ey);
+    break;
+  case ENT_HEART:
+    if (p->hp < GAME_MAX_HP) {
+      e->alive = false;
+      p->hp++;
+      emit(game, EVENT_HEART, ex, ey);
+    }
+    break;
+  case ENT_KEY:
+    e->alive = false;
+    game->keys++;
+    emit(game, EVENT_KEY, ex, ey);
+    break;
+  case ENT_FOOD:
+    e->alive = false;
+    game->score += SCORE_FOOD;
+    emit(game, EVENT_FOOD, ex, ey);
+    break;
+  case ENT_SPRING:
+    if (p->vy > 0 && prev_bottom <= e->y + 3) {
+      p->y = e->y - PH;
+      bounce(game, SPRING_SPEED, false);
+      e->timer = 0.25f;
+      emit(game, EVENT_SPRING, ex, e->y);
+    }
+    break;
+  case ENT_CHECKPOINT:
+    if (e->index == 0) {
+      for (int i = 0; i < game->entity_count; i++) {
+        if (game->entities[i].type == ENT_CHECKPOINT) {
+          game->entities[i].index = 0;
+        }
+      }
+      e->index = 1;
+      game->respawn_x = ex - PW / 2;
+      game->respawn_y = e->y + e->h - PH;
+      emit(game, EVENT_CHECKPOINT, ex, e->y);
+    }
+    break;
+  case ENT_DOOR:
+    game->status = GAME_WON;
+    game->status_time = 0;
+    p->vx = 0;
+    emit(game, EVENT_WIN, ex, ey);
+    break;
+  case ENT_WALKER:
+  case ENT_BAT:
+    if (p->vy > 0 && prev_bottom <= e->y + 6) {
+      e->dying = true;
+      e->timer = DYING_TIME;
+      game->score += SCORE_STOMP;
+      p->y = e->y - PH;
+      bounce(game, input->jump ? STOMP_BOUNCE_HELD : STOMP_BOUNCE, input->jump);
+      emit(game, EVENT_STOMP, ex, e->y);
+    } else {
+      hurt(game, ex);
+    }
+    break;
+  case ENT_SPIKY:
+  case ENT_SAW:
+    hurt(game, ex);
+    break;
+  case ENT_PLATFORM_H:
+  case ENT_PLATFORM_V:
+  case ENT_DECOR:
+    break;
+  }
+}
+
+static void check_spikes(Game *game) {
+  Player *p = &game->player;
+  for (int ty = tile_of(p->y); ty <= tile_of(p->y + PH - EDGE); ty++) {
+    for (int tx = tile_of(p->x); tx <= tile_of(p->x + PW - EDGE); tx++) {
+      if (game_tile(game, tx, ty) != TILE_SPIKES) {
+        continue;
+      }
+
+      float sx = (float)tx * T;
+      float sy = (float)ty * T;
+      if (overlaps(p->x, p->y, PW, PH, sx + 2, sy + 9, T - 4, T - 9)) {
+        hurt(game, sx + T / 2);
+        return;
+      }
+    }
+  }
+}
+
+static void step_playing(Game *game, const GameInput *input) {
+  Player *p = &game->player;
+  game->time += GAME_DT;
+
+  update_entities(game);
+  carry_player(game);
+
+  float prev_bottom = p->y + PH;
+  update_player(game, input);
+
+  for (int i = 0; i < game->entity_count && game->status == GAME_PLAYING; i++) {
+    Entity *e = &game->entities[i];
+    if (e->alive && !e->dying &&
+        overlaps(p->x, p->y, PW, PH, e->x, e->y, e->w, e->h)) {
+      touch_entity(game, e, prev_bottom, input);
+    }
+  }
+
+  if (game->status == GAME_PLAYING) {
+    check_spikes(game);
+  }
+
+  if (game->status == GAME_PLAYING &&
+      p->y > (float)(game->level.height + 2) * T) {
+    die(game, false);
+  }
+}
+
+void game_step(Game *game, const GameInput *input) {
+  game->event_count = 0;
+  Player *p = &game->player;
+
+  switch (game->status) {
+  case GAME_PLAYING:
+    step_playing(game, input);
+    break;
+  case GAME_DEAD:
+    game->status_time += GAME_DT;
+    update_entities(game);
+    p->vy += GRAVITY * GAME_DT;
+    p->y += p->vy * GAME_DT;
+    p->jump_held = input->jump;
+    if (game->status_time >= GAME_RESPAWN_DELAY) {
+      place_player(game);
+      p->invulnerable = RESPAWN_SAFE_TIME;
+      game->status = GAME_PLAYING;
+      emit(game, EVENT_RESPAWN, p->x + PW / 2, p->y + PH / 2);
+    }
+    break;
+  case GAME_WON:
+    game->status_time += GAME_DT;
+    update_entities(game);
+    break;
+  }
+}

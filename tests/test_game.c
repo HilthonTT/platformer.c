@@ -1,0 +1,401 @@
+#include "game.h"
+#include "test.h"
+
+#include <math.h>
+
+static Level level;
+static Game game;
+/* One bit per EventType seen since the last load or run. */
+static unsigned seen;
+
+static const GameInput NONE = {0};
+static const GameInput RIGHT = {.right = true};
+static const GameInput LEFT = {.left = true};
+static const GameInput JUMP = {.jump = true};
+static const GameInput UP = {.up = true};
+
+static void load(const char *map) {
+  const char *err = "";
+  if (!level_parse(&level, map, &err)) {
+    fprintf(stderr, "bad test level: %s\n", err);
+    exit(EXIT_FAILURE);
+  }
+
+  game_init(&game, &level);
+  seen = 0;
+}
+
+static void run(GameInput input, int steps) {
+  for (int i = 0; i < steps; i++) {
+    game_step(&game, &input);
+    for (int e = 0; e < game.event_count; e++) {
+      seen |= 1u << game.events[e].type;
+    }
+  }
+}
+
+static bool saw(EventType type) {
+  return (seen & (1u << type)) != 0;
+}
+
+static float feet(void) {
+  return game.player.y + PLAYER_HEIGHT;
+}
+
+static void test_falls_and_lands(void) {
+  load("---\n"
+       "P   D\n"
+       "     \n"
+       "#####\n");
+  run(NONE, 120);
+  EXPECT(game.player.on_ground);
+  EXPECT(fabsf(feet() - 2 * TILE_SIZE) < 0.01f);
+  EXPECT(saw(EVENT_LAND));
+}
+
+static void test_walks_until_a_wall(void) {
+  load("---\n"
+       "P   #  D\n"
+       "########\n");
+  float start = game.player.x;
+  run(RIGHT, 30);
+  EXPECT(game.player.x > start + 10);
+  EXPECT_EQ(game.player.facing, 1);
+  run(RIGHT, 240);
+  EXPECT(fabsf(game.player.x + PLAYER_WIDTH - 4 * TILE_SIZE) < 0.01f);
+  run(LEFT, 30);
+  EXPECT_EQ(game.player.facing, -1);
+}
+
+static float jump_height(GameInput input, int hold_steps) {
+  load("---\n"
+       "\n\n\n\n\n\n"
+       "P D\n"
+       "###\n");
+  run(NONE, 10);
+  float ground = feet();
+  float best = ground;
+  for (int i = 0; i < 240; i++) {
+    run(i < hold_steps ? input : NONE, 1);
+    if (feet() < best) {
+      best = feet();
+    }
+  }
+  return (ground - best) / TILE_SIZE;
+}
+
+static void test_jump_height_depends_on_hold(void) {
+  float full = jump_height(JUMP, 240);
+  float tap = jump_height(JUMP, 4);
+  EXPECT(full > 3.0f && full < 3.6f);
+  EXPECT(tap > 0.5f && tap < 1.5f);
+  EXPECT(saw(EVENT_JUMP));
+}
+
+static void test_coyote_time_and_buffer(void) {
+  load("---\n"
+       "\n\n\n\n"
+       "P    D\n"
+       "#     \n");
+  run(NONE, 10);
+  for (int i = 0; i < 120 && game.player.on_ground; i++) {
+    run(RIGHT, 1);
+  }
+  /* Just walked off the ledge: a late jump still works. */
+  run(RIGHT, 4);
+  EXPECT(!game.player.on_ground);
+  GameInput late = {.right = true, .jump = true};
+  run(late, 1);
+  EXPECT(game.player.vy < -300.0f);
+}
+
+static void test_collects_coins_and_gems(void) {
+  load("---\n"
+       "P o $ D\n"
+       "#######\n");
+  run(RIGHT, 300);
+  EXPECT_EQ(game.coins, 1);
+  EXPECT_EQ(game_gems_collected(&game), 1);
+  EXPECT_EQ(game.score, SCORE_COIN + SCORE_GEM);
+  EXPECT(saw(EVENT_COIN));
+  EXPECT(saw(EVENT_GEM));
+}
+
+static void test_reaching_the_door_wins(void) {
+  load("---\n"
+       "P  D\n"
+       "####\n");
+  run(RIGHT, 120);
+  EXPECT_EQ(game.status, GAME_WON);
+  EXPECT(saw(EVENT_WIN));
+  float time = game.time;
+  run(RIGHT, 60);
+  EXPECT(game.time == time);
+}
+
+static void test_spikes_hurt(void) {
+  load("---\n"
+       "P   D\n"
+       "\n"
+       "^    \n"
+       "#####\n");
+  run(NONE, 60);
+  EXPECT_EQ(game.player.hp, GAME_MAX_HP - 1);
+  EXPECT(saw(EVENT_HURT));
+  EXPECT(game.player.invulnerable > 0);
+}
+
+static void test_falling_out_kills_and_respawns(void) {
+  load("---\n"
+       "P    D\n"
+       "#  ###\n");
+  run(RIGHT, 20);
+  run(NONE, 200);
+  EXPECT(saw(EVENT_DIE));
+  EXPECT_EQ(game.deaths, 1);
+  run(NONE, (int)(GAME_RESPAWN_DELAY / GAME_DT) + 5);
+  EXPECT_EQ(game.status, GAME_PLAYING);
+  EXPECT(saw(EVENT_RESPAWN));
+  EXPECT_EQ(game.player.hp, GAME_MAX_HP);
+  EXPECT(game.player.x < TILE_SIZE);
+}
+
+static void test_checkpoint_moves_respawn(void) {
+  load("---\n"
+       "P c   D\n"
+       "####  #\n");
+  for (int i = 0; i < 600 && !saw(EVENT_DIE); i++) {
+    run(RIGHT, 1);
+  }
+  EXPECT(saw(EVENT_CHECKPOINT));
+  EXPECT(saw(EVENT_DIE));
+  run(NONE, (int)(GAME_RESPAWN_DELAY / GAME_DT) + 5);
+  float x = game.player.x + PLAYER_WIDTH / 2.0f;
+  EXPECT(x > 2 * TILE_SIZE && x < 3 * TILE_SIZE);
+}
+
+static void test_stomping_an_enemy(void) {
+  load("---\n"
+       "P   \n"
+       "    \n"
+       "    \n"
+       "w  D\n"
+       "####\n");
+  run(NONE, 120);
+  EXPECT(saw(EVENT_STOMP));
+  EXPECT_EQ(game.player.hp, GAME_MAX_HP);
+  EXPECT_EQ(game.score, SCORE_STOMP);
+  run(NONE, 120);
+  EXPECT(!game.entities[0].alive);
+}
+
+static void test_spiky_enemies_cannot_be_stomped(void) {
+  load("---\n"
+       "P   \n"
+       "    \n"
+       "    \n"
+       "x  D\n"
+       "####\n");
+  run(NONE, 120);
+  EXPECT(!saw(EVENT_STOMP));
+  EXPECT(saw(EVENT_HURT));
+}
+
+static void test_walkers_turn_at_ledges(void) {
+  load("---\n"
+       "P      D\n"
+       "#      #\n"
+       "   w    \n"
+       "  ###   \n");
+  const Entity *walker = NULL;
+  for (int i = 0; i < game.entity_count; i++) {
+    if (game.entities[i].type == ENT_WALKER) {
+      walker = &game.entities[i];
+    }
+  }
+  EXPECT(walker != NULL);
+  for (int i = 0; walker != NULL && i < 1200; i++) {
+    run(NONE, 1);
+    EXPECT(walker->x >= 2 * TILE_SIZE &&
+           walker->x + walker->w <= 5 * TILE_SIZE);
+  }
+  EXPECT(walker != NULL && walker->alive);
+}
+
+static void test_spring_launches(void) {
+  load("---\n"
+       "\n\n\n\n\n\n\n\n\n\n"
+       "P \n"
+       "  \n"
+       "S D\n"
+       "###\n");
+  run(NONE, 60);
+  EXPECT(saw(EVENT_SPRING));
+  /* Higher than a jump could reach. */
+  float lowest = feet();
+  for (int i = 0; i < 120; i++) {
+    run(NONE, 1);
+    if (feet() < lowest) {
+      lowest = feet();
+    }
+  }
+  EXPECT(lowest < 6 * TILE_SIZE);
+}
+
+static void test_coin_box_from_below(void) {
+  load("---\n"
+       " ? \n"
+       "   \n"
+       " P D\n"
+       "####\n");
+  run(NONE, 30);
+  run(JUMP, 40);
+  EXPECT_EQ(game_tile(&game, 1, 0), TILE_BOX_EMPTY);
+  EXPECT_EQ(game.coins, 1);
+  EXPECT(saw(EVENT_BOX));
+}
+
+static void test_key_opens_lock(void) {
+  load("---\n"
+       "#####\n"
+       "Pk L D\n"
+       "######\n");
+  run(RIGHT, 30);
+  EXPECT_EQ(game.keys, 1);
+  run(RIGHT, 120);
+  EXPECT_EQ(game.keys, 0);
+  EXPECT(saw(EVENT_UNLOCK));
+  EXPECT_EQ(game.status, GAME_WON);
+}
+
+static void test_lock_blocks_without_key(void) {
+  load("---\n"
+       "#####\n"
+       "P  LD\n"
+       "#####\n");
+  run(RIGHT, 240);
+  EXPECT_EQ(game.status, GAME_PLAYING);
+  EXPECT(game.player.x + PLAYER_WIDTH <= 3 * TILE_SIZE + 0.01f);
+}
+
+static void test_one_way_platform(void) {
+  load("---\n"
+       "\n"
+       " ===\n"
+       "\n"
+       " P D\n"
+       "####\n");
+  run(NONE, 30);
+  run(JUMP, 60);
+  run(NONE, 60);
+  EXPECT(game.player.on_ground);
+  EXPECT(fabsf(feet() - TILE_SIZE) < 0.01f);
+  /* Holding down drops back through. */
+  GameInput down = {.down = true};
+  run(down, 60);
+  EXPECT(fabsf(feet() - 4 * TILE_SIZE) < 0.01f);
+}
+
+static void test_ladder_climb(void) {
+  load("---\n"
+       "  D \n"
+       "#H##\n"
+       " H  \n"
+       " H  \n"
+       "PH  \n"
+       "####\n");
+  run(RIGHT, 20);
+  run(UP, 300);
+  EXPECT(game.player.on_ground);
+  EXPECT(fabsf(feet() - TILE_SIZE) < 0.01f);
+  EXPECT(!game.player.climbing);
+}
+
+/* Holding a direction while climbing through a hole in a floor must not
+   pull the player off the ladder and under the floor. */
+static void test_ladder_through_floor_while_holding_sideways(void) {
+  load("---\n"
+       "   D  \n"
+       "##H###\n"
+       "  H   \n"
+       "  H   \n"
+       "P H   \n"
+       "######\n");
+  run(RIGHT, 24);
+  GameInput up_right = {.up = true, .right = true};
+  run(up_right, 300);
+  EXPECT(fabsf(feet() - TILE_SIZE) < 0.01f);
+}
+
+static void test_moving_platform_carries(void) {
+  load("---\n"
+       "  P      \n"
+       "!M      !\n"
+       "        D\n"
+       "         \n"
+       "        #\n");
+  run(NONE, 30);
+  EXPECT(game.player.on_ground);
+  EXPECT(game.player.platform >= 0);
+  float x = game.player.x;
+  run(NONE, 60);
+  EXPECT(game.player.x > x + 10);
+  EXPECT(game.player.on_ground);
+}
+
+static void test_water_slows_falling(void) {
+  load("---\n"
+       "P D\n"
+       "~~~\n"
+       "~~~\n"
+       "~~~\n"
+       "###\n");
+  run(NONE, 40);
+  EXPECT(game.player.in_water);
+  EXPECT(game.player.vy <= 70.0f);
+  run(JUMP, 1);
+  EXPECT(game.player.vy < 0);
+}
+
+static void test_heart_heals_only_when_hurt(void) {
+  load("---\n"
+       "P + D\n"
+       "#####\n");
+  run(RIGHT, 40);
+  EXPECT(!saw(EVENT_HEART));
+  game.player.hp = 1;
+  load("---\n"
+       "P + D\n"
+       "#####\n");
+  game.player.hp = 1;
+  run(RIGHT, 40);
+  EXPECT(saw(EVENT_HEART));
+  EXPECT_EQ(game.player.hp, 2);
+}
+
+int main(void) {
+  RUN_TEST(test_falls_and_lands);
+  RUN_TEST(test_walks_until_a_wall);
+  RUN_TEST(test_jump_height_depends_on_hold);
+  RUN_TEST(test_coyote_time_and_buffer);
+  RUN_TEST(test_collects_coins_and_gems);
+  RUN_TEST(test_reaching_the_door_wins);
+  RUN_TEST(test_spikes_hurt);
+  RUN_TEST(test_falling_out_kills_and_respawns);
+  RUN_TEST(test_checkpoint_moves_respawn);
+  RUN_TEST(test_stomping_an_enemy);
+  RUN_TEST(test_spiky_enemies_cannot_be_stomped);
+  RUN_TEST(test_walkers_turn_at_ledges);
+  RUN_TEST(test_spring_launches);
+  RUN_TEST(test_coin_box_from_below);
+  RUN_TEST(test_key_opens_lock);
+  RUN_TEST(test_lock_blocks_without_key);
+  RUN_TEST(test_one_way_platform);
+  RUN_TEST(test_ladder_climb);
+  RUN_TEST(test_ladder_through_floor_while_holding_sideways);
+  RUN_TEST(test_moving_platform_carries);
+  RUN_TEST(test_water_slows_falling);
+  RUN_TEST(test_heart_heals_only_when_hurt);
+
+  return TEST_REPORT();
+}
