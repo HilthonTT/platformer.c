@@ -1,5 +1,6 @@
 #include "play.h"
 
+#include "editor_screen.h"
 #include "ghost.h"
 #include "input.h"
 #include "levels.h"
@@ -299,6 +300,11 @@ bool play_start(App *app, int index) {
     return false;
   }
 
+  /* Playtests return to the editor; other ways in do not. */
+  if (app->screen != SCREEN_EDITOR && app->screen != SCREEN_PLAY) {
+    app->from_editor = false;
+  }
+
   game_init(&app->game, &app->level);
   if (app->settings.lives) {
     game_set_lives(&app->game, SETTINGS_LIVES);
@@ -323,6 +329,7 @@ typedef enum {
   CHOICE_NEXT,
   CHOICE_LEVELS,
   CHOICE_MENU,
+  CHOICE_EDITOR,
 } Choice;
 
 typedef struct {
@@ -332,26 +339,32 @@ typedef struct {
 
 static int overlay_items(const App *app, MenuItem *items) {
   int n = 0;
-  if (app->play.overlay == OVERLAY_PAUSE) {
+  bool builtin = app->level_index >= 0;
+  MenuItem leave = app->from_editor
+                       ? (MenuItem){"Back to editor", CHOICE_EDITOR}
+                   : builtin ? (MenuItem){"Level select", CHOICE_LEVELS}
+                             : (MenuItem){"Main menu", CHOICE_MENU};
+
+  switch (app->play.overlay) {
+  case OVERLAY_PAUSE:
     items[n++] = (MenuItem){"Resume", CHOICE_RESUME};
     items[n++] = (MenuItem){"Restart", CHOICE_RESTART};
-    if (app->level_index >= 0) {
-      items[n++] = (MenuItem){"Level select", CHOICE_LEVELS};
+    items[n++] = leave;
+    if (leave.choice != CHOICE_MENU) {
+      items[n++] = (MenuItem){"Main menu", CHOICE_MENU};
     }
-    items[n++] = (MenuItem){"Main menu", CHOICE_MENU};
-  } else if (app->play.overlay == OVERLAY_GAME_OVER) {
+    break;
+  case OVERLAY_GAME_OVER:
     items[n++] = (MenuItem){"Try again", CHOICE_RESTART};
-    items[n++] =
-        (MenuItem){app->level_index >= 0 ? "Level select" : "Main menu",
-                   app->level_index >= 0 ? CHOICE_LEVELS : CHOICE_MENU};
-  } else {
-    if (app->level_index >= 0 && app->level_index + 1 < levels_count()) {
+    items[n++] = leave;
+    break;
+  default:
+    if (builtin && !app->from_editor && app->level_index + 1 < levels_count()) {
       items[n++] = (MenuItem){"Next level", CHOICE_NEXT};
     }
     items[n++] = (MenuItem){"Play again", CHOICE_RESTART};
-    items[n++] =
-        (MenuItem){app->level_index >= 0 ? "Level select" : "Main menu",
-                   app->level_index >= 0 ? CHOICE_LEVELS : CHOICE_MENU};
+    items[n++] = leave;
+    break;
   }
   return n;
 }
@@ -400,6 +413,9 @@ static void apply_choice(App *app, Choice choice) {
     break;
   case CHOICE_MENU:
     app->screen = SCREEN_MENU;
+    break;
+  case CHOICE_EDITOR:
+    editor_resume(app);
     break;
   case CHOICE_NONE:
     break;
@@ -613,7 +629,8 @@ static void draw_banner(const App *app) {
   if (app->level_index >= 0) {
     snprintf(heading, sizeof(heading), "LEVEL %d", app->level_index + 1);
   } else {
-    snprintf(heading, sizeof(heading), "CUSTOM LEVEL");
+    snprintf(heading, sizeof(heading), "%s",
+             app->from_editor ? "PLAYTEST" : "CUSTOM LEVEL");
   }
   float bottom = app->level_index == 0 ? 122 : 100;
   DrawRectangle(0, 50, (int)view_width(app), (int)bottom - 50,

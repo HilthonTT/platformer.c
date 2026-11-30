@@ -1,4 +1,5 @@
 #include "app.h"
+#include "editor_screen.h"
 #include "input.h"
 #include "levels.h"
 #include "menus.h"
@@ -421,7 +422,7 @@ static void draw_message(App *a) {
 static void handle_drops(App *a) {
   if (IsFileDropped()) {
     FilePathList files = LoadDroppedFiles();
-    if (files.count > 0) {
+    if (files.count > 0 && a->screen != SCREEN_EDITOR) {
       app_play_file(a, files.paths[0]);
     }
     UnloadDroppedFiles(files);
@@ -429,7 +430,8 @@ static void handle_drops(App *a) {
 
   bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL) ||
               IsKeyDown(KEY_LEFT_SUPER) || IsKeyDown(KEY_RIGHT_SUPER);
-  if (ctrl && IsKeyPressed(KEY_V) && a->screen != SCREEN_PLAY) {
+  if (ctrl && IsKeyPressed(KEY_V) && a->screen != SCREEN_PLAY &&
+      a->screen != SCREEN_EDITOR) {
     const char *text = GetClipboardText();
     static Level check;
     if (text == NULL || !level_parse(&check, text, NULL)) {
@@ -465,6 +467,8 @@ static void frame(App *a, bool capturing) {
 
   if (a->screen == SCREEN_PLAY) {
     play_update(a);
+  } else if (a->screen == SCREEN_EDITOR) {
+    editor_update(a);
   } else {
     menus_update(a);
   }
@@ -473,6 +477,8 @@ static void frame(App *a, bool capturing) {
   ClearBackground((Color){222, 244, 246, 255});
   if (a->screen == SCREEN_PLAY) {
     play_draw(a);
+  } else if (a->screen == SCREEN_EDITOR) {
+    editor_draw(a);
   } else {
     menus_draw(a);
   }
@@ -490,6 +496,8 @@ static void frame(App *a, bool capturing) {
   ui_begin(a);
   if (a->screen == SCREEN_PLAY) {
     play_draw_ui(a);
+  } else if (a->screen == SCREEN_EDITOR) {
+    editor_draw_ui(a);
   } else {
     menus_draw_ui(a);
   }
@@ -558,7 +566,7 @@ static bool parse_args(int argc, char **argv, Options *o) {
 #ifdef PLATFORMER_CAPTURE
 /* Commands for capture scripts that need the game:
      finish LEVEL SECONDS SCORE GEMS   record a finished run (not saved)
-     screen menu|levels|settings|controls|custom
+     screen menu|levels|settings|controls|custom|editor
                                        switch screen
      overlay pause|complete|gameover|lives
                                        show a play overlay, or give the
@@ -599,6 +607,8 @@ static bool capture_command(const char *command, const char *args) {
     } else if (strcmp(args, "custom") == 0) {
       app_scan_custom(&app);
       app.screen = SCREEN_CUSTOM;
+    } else if (strcmp(args, "editor") == 0) {
+      editor_open_new(&app);
     } else {
       app.screen = SCREEN_MENU;
     }

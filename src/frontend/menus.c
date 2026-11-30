@@ -1,5 +1,6 @@
 #include "menus.h"
 
+#include "editor_screen.h"
 #include "input.h"
 #include "levels.h"
 #include "play.h"
@@ -10,6 +11,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const float DEMO_SPEED = 22.0f;
@@ -278,6 +280,14 @@ static void update_levels(App *app) {
 
   if (input_pressed(ACTION_CONFIRM)) {
     choose_level(app, *cursor);
+  } else if (input_pressed(ACTION_EDIT)) {
+    /* A copy of a built-in level, saved under My levels. */
+    if (app_level_unlocked(app, *cursor)) {
+      assets_play(&app->assets, SFX_SELECT);
+      editor_open_text(app, levels_get(*cursor), NULL);
+    } else {
+      assets_play(&app->assets, SFX_ERROR);
+    }
   } else if (input_pressed(ACTION_BACK)) {
     assets_play(&app->assets, SFX_BACK);
     app->screen = SCREEN_MENU;
@@ -373,9 +383,34 @@ static void draw_levels(App *app) {
   }
   ui_text_centered(text, cx, info.y + (info.height - 4 - 20) / 2, 20, UI_INK);
 
-  static const Prompt PROMPTS[] = {PROMPT_MOVE, PROMPT_CONFIRM, PROMPT_BACK};
-  static const char *const LABELS[] = {"Choose", "Play", "Back"};
-  draw_footer(app, PROMPTS, LABELS, 3);
+  static const Prompt PROMPTS[] = {PROMPT_MOVE, PROMPT_CONFIRM, PROMPT_EDIT,
+                                   PROMPT_BACK};
+  static const char *const LABELS[] = {"Choose", "Play", "Edit a copy", "Back"};
+  draw_footer(app, PROMPTS, LABELS, 4);
+}
+
+/* ---- Rows: settings and controls ---- */
+
+static const float ROW_WIDTH = 560.0f;
+
+/* Row i of count, spread over the content area with the last one (Back)
+   set a little apart. */
+static Rectangle list_row(const App *app, int i, int count, float width) {
+  float spacing =
+      fminf(70.0f, floorf((CONTENT_BOTTOM - CONTENT_TOP - 12) / (float)count));
+  float height = fminf(BUTTON_HEIGHT, spacing - 8);
+  float y = CONTENT_TOP + (float)i * spacing + (i == count - 1 ? 12 : 0);
+  float w = i == count - 1 ? BUTTON_WIDTH : width;
+  return (Rectangle){center_x(app) - w / 2, y, w, height};
+}
+
+static void draw_list_panel(const App *app, int count, float width) {
+  Rectangle first = list_row(app, 0, count, width);
+  Rectangle last = list_row(app, count - 1, count, width);
+  ui_panel(&app->assets,
+           (Rectangle){first.x - 40, first.y - 24, width + 80,
+                       last.y + last.height - first.y + 48},
+           UI_PANEL);
 }
 
 /* ---- Settings ---- */
@@ -403,39 +438,36 @@ static const char *const SKIN_NAMES[SETTINGS_SKIN_COUNT] = {
     "Green", "Blue", "Pink", "Yellow", "Beige",
 };
 
-static const float ROW_WIDTH = 560.0f;
-
-/* Row i of count, spread over the content area with the last one (Back)
-   set a little apart. */
-static Rectangle list_row(const App *app, int i, int count, float width) {
-  float spacing =
-      fminf(70.0f, floorf((CONTENT_BOTTOM - CONTENT_TOP - 12) / (float)count));
-  float height = fminf(BUTTON_HEIGHT, spacing - 8);
-  float y = CONTENT_TOP + (float)i * spacing + (i == count - 1 ? 12 : 0);
-  float w = i == count - 1 ? BUTTON_WIDTH : width;
-  return (Rectangle){center_x(app) - w / 2, y, w, height};
-}
-
-static void draw_list_panel(const App *app, int count, float width) {
-  Rectangle first = list_row(app, 0, count, width);
-  Rectangle last = list_row(app, count - 1, count, width);
-  ui_panel(&app->assets,
-           (Rectangle){first.x - 40, first.y - 24, width + 80,
-                       last.y + last.height - first.y + 48},
-           UI_PANEL);
-}
-
 static Rectangle setting_row(const App *app, int i) {
   return list_row(app, i, SETTING_COUNT, ROW_WIDTH);
+}
+
+static bool *setting_toggle(Settings *s, int item) {
+  switch (item) {
+  case SETTING_LIVES:
+    return &s->lives;
+  case SETTING_GHOST:
+    return &s->ghost;
+  case SETTING_FULLSCREEN:
+    return &s->fullscreen;
+  case SETTING_TIMER:
+    return &s->show_timer;
+  case SETTING_SHAKE:
+    return &s->screen_shake;
+  default:
+    return NULL;
+  }
 }
 
 /* Changes a setting by step (-1 or 1; 0 means confirm). */
 static void change_setting(App *app, int item, int step) {
   Settings *s = &app->settings;
   int dir = step == 0 ? 1 : step;
+  bool *toggle = setting_toggle(s, item);
 
-  switch (item) {
-  case SETTING_VOLUME: {
+  if (toggle != NULL) {
+    *toggle = !*toggle;
+  } else if (item == SETTING_VOLUME) {
     int v = s->volume + dir;
     if (step == 0) {
       v = s->volume == SETTINGS_VOLUME_MAX ? 0 : s->volume + 1;
@@ -444,50 +476,28 @@ static void change_setting(App *app, int item, int step) {
       return;
     }
     s->volume = v;
-    break;
-  }
-  case SETTING_SKIN:
+  } else if (item == SETTING_SKIN) {
     s->skin = (s->skin + dir + SETTINGS_SKIN_COUNT) % SETTINGS_SKIN_COUNT;
-    break;
-  case SETTING_LIVES:
-    s->lives = !s->lives;
-    break;
-  case SETTING_GHOST:
-    s->ghost = !s->ghost;
-    break;
-  case SETTING_FULLSCREEN:
-    s->fullscreen = !s->fullscreen;
-    break;
-  case SETTING_TIMER:
-    s->show_timer = !s->show_timer;
-    break;
-  case SETTING_SHAKE:
-    s->screen_shake = !s->screen_shake;
-    break;
-  case SETTING_CONTROLS:
-    if (step == 0) {
+  } else {
+    if (step != 0) {
+      return;
+    }
+    if (item == SETTING_CONTROLS) {
       assets_play(&app->assets, SFX_SELECT);
       app->controls_cursor = 0;
       app->controls_column = 0;
       app->controls_waiting = false;
       app->screen = SCREEN_CONTROLS;
-    }
-    return;
-  case SETTING_RESET:
-    if (step != 0) {
-      return;
-    }
-    if (!app->reset_armed) {
-      app->reset_armed = true;
-      assets_play(&app->assets, SFX_ERROR);
+    } else if (item == SETTING_RESET) {
+      if (!app->reset_armed) {
+        app->reset_armed = true;
+        assets_play(&app->assets, SFX_ERROR);
+      } else {
+        app->reset_armed = false;
+        app_reset_progress(app);
+        assets_play(&app->assets, SFX_TOGGLE);
+      }
     } else {
-      app->reset_armed = false;
-      app_reset_progress(app);
-      assets_play(&app->assets, SFX_TOGGLE);
-    }
-    return;
-  default:
-    if (step == 0) {
       assets_play(&app->assets, SFX_BACK);
       app->screen = SCREEN_MENU;
     }
@@ -582,7 +592,7 @@ static void draw_setting_value(App *app, int i, Rectangle r, bool selected) {
   Color ink = selected ? UI_INK : UI_TEXT;
   float right = value_right(r);
   float mid = r.y + (r.height - 4) / 2;
-  char text[32];
+  char text[48];
 
   switch (i) {
   case SETTING_VOLUME: {
@@ -601,24 +611,6 @@ static void draw_setting_value(App *app, int i, Rectangle r, bool selected) {
     ui_icon(a, UI_ARROW_RIGHT, right - 22, mid - 10, 1);
     break;
   }
-  case SETTING_LIVES:
-    snprintf(text, sizeof(text), "%s", s->lives ? "3 per level" : "Unlimited");
-    ui_text(text, right - 40 - (float)ui_text_width(text, 20), mid - 10, 20,
-            ink);
-    ui_icon(a, s->lives ? UI_CHECK : UI_CROSS, right - 30, mid - 15, 2);
-    break;
-  case SETTING_GHOST:
-  case SETTING_FULLSCREEN:
-  case SETTING_TIMER:
-  case SETTING_SHAKE: {
-    bool on = i == SETTING_GHOST        ? s->ghost
-              : i == SETTING_FULLSCREEN ? s->fullscreen
-              : i == SETTING_TIMER      ? s->show_timer
-                                        : s->screen_shake;
-    ui_text(on ? "On" : "Off", right - 90, mid - 10, 20, ink);
-    ui_icon(a, on ? UI_CHECK : UI_CROSS, right - 30, mid - 15, 2);
-    break;
-  }
   case SETTING_CONTROLS:
     ui_icon(a, UI_ARROW_RIGHT, right - 22, mid - 10, 1);
     break;
@@ -629,8 +621,22 @@ static void draw_setting_value(App *app, int i, Rectangle r, bool selected) {
               selected ? (Color){180, 40, 40, 255} : UI_ACCENT);
     }
     break;
-  default:
+  default: {
+    bool *toggle = setting_toggle(&app->settings, i);
+    if (toggle == NULL) {
+      break;
+    }
+    bool on = *toggle;
+    if (i == SETTING_LIVES) {
+      snprintf(text, sizeof(text), "%s", on ? "3 per level" : "Unlimited");
+      ui_text(text, right - 40 - (float)ui_text_width(text, 20), mid - 10, 20,
+              ink);
+    } else {
+      ui_text(on ? "On" : "Off", right - 90, mid - 10, 20, ink);
+    }
+    ui_icon(a, on ? UI_CHECK : UI_CROSS, right - 30, mid - 15, 2);
     break;
+  }
   }
 }
 
@@ -890,9 +896,9 @@ static void draw_controls(App *app) {
 
 /* ---- My levels ---- */
 
-/* One row per level file found. */
+/* Row 0 makes a new level; the others are the files found. */
 static int custom_rows(const App *app) {
-  return app->custom_count;
+  return app->custom_count + 1;
 }
 
 static int custom_visible(void) {
@@ -920,25 +926,33 @@ static bool custom_row_shown(const App *app, int i) {
   return i >= first && i < first + custom_visible();
 }
 
-static void choose_custom(App *app, int i) {
+static void choose_custom(App *app, int i, bool edit) {
+  if (i == 0) {
+    assets_play(&app->assets, SFX_SELECT);
+    editor_open_new(app);
+    return;
+  }
+
+  const CustomLevel *c = &app->custom_levels[i - 1];
   assets_play(&app->assets, SFX_SELECT);
-  app_play_file(app, app->custom_levels[i].path);
+  if (!edit) {
+    app_play_file(app, c->path);
+    return;
+  }
+
+  char *text = textfile_read(c->path, TEXTFILE_MAX);
+  if (text == NULL) {
+    app_message(app, "Could not read that level");
+    return;
+  }
+  editor_open_text(app, text, c->path);
+  free(text);
 }
 
 static void update_custom(App *app) {
-  int rows = custom_rows(app);
-  if (input_pressed(ACTION_BACK)) {
-    assets_play(&app->assets, SFX_BACK);
-    app->screen = SCREEN_MENU;
-    return;
-  }
-  if (rows == 0) {
-    return;
-  }
+  move_cursor(app, &app->custom_cursor, custom_rows(app));
 
-  move_cursor(app, &app->custom_cursor, rows);
-
-  for (int i = 0; i < rows; i++) {
+  for (int i = 0; i < custom_rows(app); i++) {
     Rectangle r = custom_row(app, i);
     if (!custom_row_shown(app, i) ||
         !CheckCollisionPointRec(ui_mouse(app), r)) {
@@ -948,7 +962,7 @@ static void update_custom(App *app) {
       app->custom_cursor = i;
     }
     if (ui_clicked(app, r)) {
-      choose_custom(app, i);
+      choose_custom(app, i, false);
       return;
     }
   }
@@ -956,11 +970,18 @@ static void update_custom(App *app) {
   float wheel = GetMouseWheelMove();
   if (wheel != 0) {
     int c = app->custom_cursor - (int)(wheel > 0 ? 1 : -1);
-    app->custom_cursor = c < 0 ? 0 : c >= rows ? rows - 1 : c;
+    app->custom_cursor = c < 0                   ? 0
+                         : c >= custom_rows(app) ? custom_rows(app) - 1
+                                                 : c;
   }
 
   if (input_pressed(ACTION_CONFIRM)) {
-    choose_custom(app, app->custom_cursor);
+    choose_custom(app, app->custom_cursor, false);
+  } else if (input_pressed(ACTION_EDIT)) {
+    choose_custom(app, app->custom_cursor, true);
+  } else if (input_pressed(ACTION_BACK)) {
+    assets_play(&app->assets, SFX_BACK);
+    app->screen = SCREEN_MENU;
   }
 }
 
@@ -972,43 +993,48 @@ static void draw_custom(App *app) {
                    "one",
                    cx, 70, 20, UI_TEXT);
 
-  int rows = custom_rows(app);
   int visible = custom_visible();
-  if (rows == 0) {
-    ui_text_centered("No levels yet: drop a level file here", cx,
-                     CONTENT_TOP + 80, 20, UI_TEXT);
-  } else {
-    int shown = rows < visible ? rows : visible;
-    Rectangle first = custom_row(app, custom_scroll(app));
-    ui_panel(a,
-             (Rectangle){first.x - 40, first.y - 24, ROW_WIDTH + 80,
-                         (float)(shown - 1) * 62.0f + BUTTON_HEIGHT + 48},
-             UI_PANEL);
+  int shown = custom_rows(app) < visible ? custom_rows(app) : visible;
+  Rectangle first = custom_row(app, custom_scroll(app));
+  ui_panel(a,
+           (Rectangle){first.x - 40, first.y - 24, ROW_WIDTH + 80,
+                       (float)(shown - 1) * 62.0f + BUTTON_HEIGHT + 48},
+           UI_PANEL);
 
-    for (int i = 0; i < rows; i++) {
-      if (!custom_row_shown(app, i)) {
-        continue;
-      }
-      Rectangle r = custom_row(app, i);
-      bool selected = i == app->custom_cursor;
-      ui_button(app, "", r, selected);
-      Color ink = selected ? UI_INK : UI_TEXT;
-      ui_text(app->custom_levels[i].title, r.x + 28,
-              r.y + (r.height - 4 - 20) / 2, 20, ink);
+  for (int i = 0; i < custom_rows(app); i++) {
+    if (!custom_row_shown(app, i)) {
+      continue;
+    }
+    Rectangle r = custom_row(app, i);
+    bool selected = i == app->custom_cursor;
+    if (i == 0) {
+      ui_button(app, "+ New level", r, selected);
+      continue;
     }
 
-    if (custom_scroll(app) > 0) {
-      ui_text_centered("...", cx, first.y - 20, 20, UI_TEXT);
-    }
-    if (custom_scroll(app) + visible < rows) {
-      Rectangle last = custom_row(app, custom_scroll(app) + visible - 1);
-      ui_text_centered("...", cx, last.y + last.height + 2, 20, UI_TEXT);
-    }
+    const CustomLevel *c = &app->custom_levels[i - 1];
+    ui_button(app, "", r, selected);
+    Color ink = selected ? UI_INK : UI_TEXT;
+    ui_text(c->title, r.x + 28, r.y + (r.height - 4 - 20) / 2, 20, ink);
   }
 
-  static const Prompt PROMPTS[] = {PROMPT_CLIMB, PROMPT_CONFIRM, PROMPT_BACK};
-  static const char *const LABELS[] = {"Choose", "Play", "Back"};
-  draw_footer(app, PROMPTS, LABELS, 3);
+  if (custom_scroll(app) > 0) {
+    ui_text_centered("...", cx, first.y - 20, 20, UI_TEXT);
+  }
+  if (custom_scroll(app) + visible < custom_rows(app)) {
+    Rectangle last = custom_row(app, custom_scroll(app) + visible - 1);
+    ui_text_centered("...", cx, last.y + last.height + 2, 20, UI_TEXT);
+  }
+  if (app->custom_count == 0) {
+    Rectangle r = custom_row(app, 0);
+    ui_text_centered("No levels yet: make one, or drop a file here", cx,
+                     r.y + r.height + 44, 20, UI_TEXT);
+  }
+
+  static const Prompt PROMPTS[] = {PROMPT_CLIMB, PROMPT_CONFIRM, PROMPT_EDIT,
+                                   PROMPT_BACK};
+  static const char *const LABELS[] = {"Choose", "Play", "Edit", "Back"};
+  draw_footer(app, PROMPTS, LABELS, 4);
 }
 
 /* ---- Shared ---- */
@@ -1044,6 +1070,7 @@ void menus_update(App *app) {
   case SCREEN_CUSTOM:
     update_custom(app);
     break;
+  case SCREEN_EDITOR:
   case SCREEN_PLAY:
     break;
   }
@@ -1089,6 +1116,7 @@ void menus_draw_ui(App *app) {
   case SCREEN_CUSTOM:
     draw_custom(app);
     break;
+  case SCREEN_EDITOR:
   case SCREEN_PLAY:
     break;
   }

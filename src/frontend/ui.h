@@ -36,6 +36,7 @@ typedef enum {
   PROMPT_CHANGE,
   PROMPT_PAUSE,
   PROMPT_RESTART,
+  PROMPT_EDIT,
 } Prompt;
 
 int ui_text_width(const char *text, int size);

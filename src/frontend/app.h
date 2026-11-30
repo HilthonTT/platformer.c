@@ -2,6 +2,7 @@
 #define PLATFORMER_APP_H
 
 #include "assets.h"
+#include "editor.h"
 #include "game.h"
 #include "ghost.h"
 #include "level.h"
@@ -29,6 +30,7 @@ typedef enum {
   SCREEN_CONTROLS,
   /* The player's own levels, from the levels folder. */
   SCREEN_CUSTOM,
+  SCREEN_EDITOR,
   SCREEN_PLAY,
 } Screen;
 
@@ -108,6 +110,8 @@ typedef struct {
   char custom_name[64];
   /* The file custom_text came from, or "" if it has none. */
   char custom_path[PATH_MAX_LEN];
+  /* Set while playtesting from the editor, which play returns to. */
+  bool from_editor;
   Level level;
   Game game;
   PlayState play;
@@ -135,6 +139,8 @@ typedef struct {
   /* The best run of the level being played, and the run being recorded. */
   Ghost ghost_best;
   Ghost ghost_run;
+
+  Editor editor;
 
   char settings_path[PATH_MAX_LEN];
   char progress_path[PATH_MAX_LEN];

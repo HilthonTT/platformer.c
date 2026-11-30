@@ -143,6 +143,14 @@ static bool pad_down(int button) {
          IsGamepadButtonDown(pad, button);
 }
 
+bool input_button_pressed(int button) {
+  return pad_pressed(button);
+}
+
+bool input_button_down(int button) {
+  return pad_down(button);
+}
+
 static bool bind_down(Bind b) {
   return any_key_down(binds()->keys[b], BIND_KEYS) ||
          pad_down(binds()->buttons[b]);
@@ -189,6 +197,9 @@ bool input_pressed(Action action) {
     return bind_pressed(BIND_PAUSE, false);
   case ACTION_RESTART:
     return bind_pressed(BIND_RESTART, false);
+  case ACTION_EDIT:
+    return any_key_pressed(KEYS(KEY_E), false) ||
+           pad_pressed(GAMEPAD_BUTTON_RIGHT_FACE_UP);
   case ACTION_COUNT:
     break;
   }

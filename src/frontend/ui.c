@@ -201,6 +201,10 @@ static int prompt_pieces(Prompt prompt, PromptPiece out[2]) {
     out[0] = key_piece(input_bound_key(pair[0], 0));
     out[1] = key_piece(input_bound_key(pair[1], 0));
     return 2;
+  case PROMPT_EDIT:
+    out[0] =
+        pad ? button_piece(GAMEPAD_BUTTON_RIGHT_FACE_UP) : key_piece(KEY_E);
+    return 1;
   }
   return 0;
 }

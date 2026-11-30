@@ -586,7 +586,10 @@ void render_world(const Assets *assets, const Game *game, View view, int skin,
     }
   }
 
-  draw_player(assets, game, skin, time);
+  /* A level still being drawn in the editor may have no start yet. */
+  if (game->level.start_x >= 0) {
+    draw_player(assets, game, skin, time);
+  }
 
   for (int y = y0; y <= y1; y++) {
     for (int x = x0; x <= x1; x++) {

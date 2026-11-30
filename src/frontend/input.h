@@ -15,6 +15,8 @@ typedef enum {
   ACTION_BACK,
   ACTION_PAUSE,
   ACTION_RESTART,
+  /* Opens a custom level in the editor. */
+  ACTION_EDIT,
   ACTION_COUNT,
 } Action;
 
@@ -35,6 +37,10 @@ bool input_gamepad_active(void);
 
 /* The held controls for the game. */
 GameInput input_game(void);
+
+/* Gamepad button pressed this frame, or held, on the controller in use. */
+bool input_button_pressed(int button);
+bool input_button_down(int button);
 
 /* The current bindings, BIND_NONE where unbound. */
 int input_bound_key(Bind bind, int slot);

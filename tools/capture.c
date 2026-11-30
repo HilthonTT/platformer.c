@@ -63,7 +63,7 @@ typedef struct {
 static const KeyName KEYS[] = {
     {"up", KEY_UP},       {"down", KEY_DOWN},           {"left", KEY_LEFT},
     {"right", KEY_RIGHT}, {"enter", KEY_ENTER},         {"escape", KEY_ESCAPE},
-    {"space", KEY_SPACE}, {"backspace", KEY_BACKSPACE},
+    {"space", KEY_SPACE}, {"backspace", KEY_BACKSPACE}, {"f5", KEY_F5},
 };
 
 static int key_code(const char *name) {
