@@ -19,7 +19,23 @@
      V  moving platform (vertical)         *  decoration
      space or .  empty
 
-   Rows may differ in length; short rows are padded with empty tiles. */
+   Rows may differ in length; short rows are padded with empty tiles.
+
+   A second '---' line may follow the map, then the back layer: scenery
+   drawn behind the map that nothing collides with, row for row and column
+   for column over the map above it:
+
+     #  ground          @  leaves          %  leaf clump
+     I  tree trunk      i  thin trunk      -  branch
+     p  pipe            Z  waterfall       j  chain
+     <  sign (left)     >  sign (right)    n  notice board
+     F  fence           X  crate           *  decoration
+     ,  sprout          ;  tall grass      t  pine
+     y  cactus          r  red mushroom    q  tan mushroom
+     e  snowman         v  bones
+     1-9, 0, A-E, G  the theme's props of several tiles, drawn with their
+                     bottom-left on the cell (see render.c)
+     space or .  empty */
 
 enum {
   TILE_SIZE = 18,
@@ -85,6 +101,9 @@ typedef struct {
   int width;
   int height;
   unsigned char tiles[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
+  /* The back layer, one level character per cell, 0 where it is empty. */
+  char back[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
+  bool has_back;
   Spawn spawns[LEVEL_MAX_SPAWNS];
   int spawn_count;
   int start_x;
@@ -114,6 +133,13 @@ char level_cell_char(const Level *level, int x, int y);
 /* Writes level back as level text that level_parse reads to the same level.
    Returns false if it does not fit in size bytes. */
 bool level_format(const Level *level, char *out, int size);
+
+/* The back layer's character at (x, y), or ' ' where it is empty or
+   outside the map. */
+char level_back_char(const Level *level, int x, int y);
+
+/* Whether c is a character the back layer may hold. */
+bool level_back_char_valid(char c);
 
 bool tile_is_solid(Tile tile);
 

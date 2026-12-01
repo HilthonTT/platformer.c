@@ -32,6 +32,22 @@ bool tile_is_solid(Tile tile) {
          tile == TILE_BOX_EMPTY || tile == TILE_LOCK;
 }
 
+static const char BACK_CHARS[] =
+    "#@%Ii-pZj<>nFX*,;tyrqev1234567890ABCDEG";
+
+bool level_back_char_valid(char c) {
+  return c != '\0' && strchr(BACK_CHARS, c) != NULL;
+}
+
+char level_back_char(const Level *level, int x, int y) {
+  if (x < 0 || x >= level->width || y < 0 || y >= level->height ||
+      level->back[y][x] == '\0') {
+    return ' ';
+  }
+
+  return level->back[y][x];
+}
+
 Tile level_tile(const Level *level, int x, int y) {
   if (x < 0 || x >= level->width) {
     return TILE_GROUND;
@@ -220,6 +236,7 @@ static bool parse_cell(Level *level, char c, int x, int y, bool *has_start,
 static bool parse(Level *level, const char *text, const char **err,
                   bool draft) {
   static char line[LEVEL_MAX_WIDTH * 4];
+  static char back_line[LEVEL_MAX_WIDTH * 4];
   const char *dummy;
   if (err == NULL) {
     err = &dummy;
@@ -252,9 +269,19 @@ static bool parse(Level *level, const char *text, const char **err,
 
   bool has_start = false;
   bool has_door = false;
+  bool in_back = false;
   int y = 0;
+  int front_rows = 0;
 
   while ((len = next_line(&p, line, (int)sizeof(line))) >= 0) {
+    if (!in_back && strcmp(trim(strcpy(back_line, line)), "---") == 0) {
+      in_back = true;
+      level->has_back = true;
+      front_rows = y;
+      y = 0;
+      continue;
+    }
+
     if (len > LEVEL_MAX_WIDTH) {
       *err = "map is too wide";
       return false;
@@ -270,7 +297,17 @@ static bool parse(Level *level, const char *text, const char **err,
     }
 
     for (int x = 0; x < len; x++) {
-      if (!parse_cell(level, line[x], x, y, &has_start, &has_door, err)) {
+      if (in_back) {
+        if (line[x] == ' ' || line[x] == '.') {
+          continue;
+        }
+        if (!level_back_char_valid(line[x])) {
+          *err = "unknown character in back layer";
+          return false;
+        }
+        level->back[y][x] = line[x];
+      } else if (!parse_cell(level, line[x], x, y, &has_start, &has_door,
+                             err)) {
         return false;
       }
     }
@@ -282,13 +319,19 @@ static bool parse(Level *level, const char *text, const char **err,
   }
 
   /* Blank trailing lines add nothing. */
-  level->height = y;
+  level->height = in_back && front_rows > y ? front_rows : y;
   while (level->height > 0) {
     bool blank = true;
     for (int x = 0; x < level->width; x++) {
       if (level->tiles[level->height - 1][x] != TILE_EMPTY) {
         blank = false;
         break;
+      }
+    }
+
+    for (int x = 0; blank && x < level->width; x++) {
+      if (level->back[level->height - 1][x] != '\0') {
+        blank = false;
       }
     }
 
@@ -414,6 +457,34 @@ bool level_format(const Level *level, char *out, int size) {
        an editor might strip, so the map keeps its width and blank rows. */
     if (n > 0 && row[n - 1] == ' ') {
       row[n - 1] = '.';
+    }
+    row[n] = '\0';
+    len += snprintf(out + len, (size_t)(size - len), "%s\n", row);
+  }
+
+  if (!level->has_back) {
+    return len >= 0 && len < size;
+  }
+
+  /* The back layer, cut after its last row with anything in it. */
+  int rows = 0;
+  for (int y = 0; y < level->height; y++) {
+    for (int x = 0; x < level->width; x++) {
+      if (level->back[y][x] != '\0') {
+        rows = y + 1;
+      }
+    }
+  }
+  if (len >= 0 && len < size) {
+    len += snprintf(out + len, (size_t)(size - len), "---\n");
+  }
+  for (int y = 0; y < rows && len >= 0 && len < size; y++) {
+    int n = 0;
+    for (int x = 0; x < level->width; x++) {
+      row[n++] = level_back_char(level, x, y);
+    }
+    while (n > 0 && row[n - 1] == ' ') {
+      n--;
     }
     row[n] = '\0';
     len += snprintf(out + len, (size_t)(size - len), "%s\n", row);
