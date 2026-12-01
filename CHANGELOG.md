@@ -3,6 +3,31 @@
 All notable changes to Platformer are listed here. Versions follow the tags
 on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 
+## [Unreleased]
+
+### Added
+
+- Undo and redo in the level editor: Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z.
+  A paint stroke, a resize or a theme change is one step.
+
+### Fixed
+
+- Saved progress for the built-in levels no longer depends on their exact
+  text, so a later update to a level keeps your records and does not lock
+  the levels after it. Progress from 1.0.0 carries over.
+- Closing the window with unsaved changes in the editor now warns first;
+  closing again quits.
+- Playtests from the editor no longer save records or ghosts.
+- With no key bound to Pause, Esc pauses, so a level can always be left.
+- Letting go of the mouse over a button no longer clicks it unless the
+  press started there too.
+- Dropping or pasting a level that is already in My levels no longer saves
+  another copy.
+- A level title of only spaces is no longer accepted, titles lose spaces
+  at either end, and Esc cancels renaming.
+- On Windows, saving replaces the old file in one step, so a crash cannot
+  leave no save at all.
+
 ## [1.0.0] - 2026-11-30
 
 The first release.

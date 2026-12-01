@@ -3,6 +3,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 char *textfile_read(const char *path, size_t max) {
   FILE *file = fopen(path, "rb");
   if (file == NULL) {
@@ -68,10 +73,14 @@ bool textfile_write(const char *path, const char *text) {
   ok = fclose(file) == 0 && ok;
 
   if (ok) {
+    /* Replaces the old file in one step, so a crash leaves either it or the
+       new one. Windows' rename will not replace a file. */
 #if defined(_WIN32)
-    remove(path);
-#endif
+    ok = MoveFileExA(tmp, path,
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
     ok = rename(tmp, path) == 0;
+#endif
   }
 
   if (!ok) {

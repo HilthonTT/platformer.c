@@ -5,8 +5,9 @@
 #include <stdint.h>
 
 /* Best results for every level the player has finished, kept across runs in
-   a small text file. Levels are identified by a hash of their text, so a
-   record follows a level whether it is built in or loaded from a file. */
+   a small text file. Custom levels are identified by progress_key, a hash of
+   their text, so a record follows a file wherever it is. Built-in levels use
+   levels_key, which stays the same when a level is edited. */
 
 enum { PROGRESS_MAX = 4096 };
 

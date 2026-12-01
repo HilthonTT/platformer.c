@@ -161,6 +161,19 @@ static bool bind_pressed(Bind b, bool repeat) {
          pad_pressed(binds()->buttons[b]);
 }
 
+static int first_key(Bind b) {
+  for (int k = 0; k < BIND_KEYS; k++) {
+    if (binds()->keys[b][k] != BIND_NONE) {
+      return binds()->keys[b][k];
+    }
+  }
+  return BIND_NONE;
+}
+
+static bool pause_unbound(void) {
+  return first_key(BIND_PAUSE) == BIND_NONE;
+}
+
 /* Menu directions: the arrow keys and d-pad always, plus the bindings. */
 static bool direction_pressed(int dir, Bind bind, int key, int button) {
   return any_key_pressed(KEYS(key), true) || bind_pressed(bind, true) ||
@@ -194,7 +207,10 @@ bool input_pressed(Action action) {
     return any_key_pressed(KEYS(KEY_ESCAPE, KEY_BACKSPACE, KEY_X), false) ||
            pad_pressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
   case ACTION_PAUSE:
-    return bind_pressed(BIND_PAUSE, false);
+    /* Pause is the only way out of a level, so with no key bound to it Esc
+       still pauses. */
+    return bind_pressed(BIND_PAUSE, false) ||
+           (pause_unbound() && IsKeyPressed(KEY_ESCAPE));
   case ACTION_RESTART:
     return bind_pressed(BIND_RESTART, false);
   case ACTION_EDIT:
@@ -222,6 +238,16 @@ int input_bound_key(Bind bind, int slot) {
     return BIND_NONE;
   }
   return binds()->keys[bind][slot];
+}
+
+int input_prompt_key(Bind bind) {
+  if ((int)bind < 0 || bind >= BIND_COUNT) {
+    return BIND_NONE;
+  }
+  if (bind == BIND_PAUSE && pause_unbound()) {
+    return KEY_ESCAPE;
+  }
+  return first_key(bind);
 }
 
 int input_bound_button(Bind bind) {

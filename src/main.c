@@ -30,6 +30,7 @@ enum {
 };
 
 static const float MESSAGE_DURATION = 2.5f;
+static const float CLOSE_ARMED_TIME = 4.0f;
 
 /* The program's state is large (two whole games), so it lives here rather
    than on the stack. */
@@ -201,6 +202,45 @@ bool app_save_new_level(App *a, const char *text, const char *title, char *out,
   return false;
 }
 
+/* Looks in the levels folder for a file holding text, ignoring line
+   endings, and writes its path to out. */
+static bool find_saved_level(const App *a, const char *text, char *out,
+                             int size) {
+  if (a->levels_dir[0] == '\0' || !DirectoryExists(a->levels_dir)) {
+    return false;
+  }
+
+  uint64_t key = progress_key(text);
+  bool found = false;
+  FilePathList files = LoadDirectoryFilesEx(a->levels_dir, ".txt", false);
+  for (unsigned i = 0; i < files.count && !found; i++) {
+    char *saved = textfile_read(files.paths[i], TEXTFILE_MAX);
+    if (saved != NULL && progress_key(saved) == key) {
+      snprintf(out, (size_t)size, "%s", files.paths[i]);
+      found = true;
+    }
+    free(saved);
+  }
+  UnloadDirectoryFiles(files);
+  return found;
+}
+
+/* Keeps a level that came from outside under My levels, unless it is
+   already there. Writes the path it is kept at to out and returns true,
+   saying which in a message, or returns false if it could not be kept. */
+static bool keep_level(App *a, const char *text, const char *title, char *out,
+                       int size, const char *added) {
+  if (find_saved_level(a, text, out, size)) {
+    app_message(a, "Already in My levels");
+    return true;
+  }
+  if (app_save_new_level(a, text, title, out, size)) {
+    app_message(a, added);
+    return true;
+  }
+  return false;
+}
+
 bool app_play_file(App *a, const char *path) {
   char *text = textfile_read(path, TEXTFILE_MAX);
   if (text == NULL) {
@@ -224,9 +264,9 @@ bool app_play_file(App *a, const char *path) {
   char saved[PATH_MAX_LEN];
   const char *where = path;
   if (!in_levels_dir(a, path) && a->levels_dir[0] != '\0' &&
-      app_save_new_level(a, text, check.title, saved, sizeof(saved))) {
+      keep_level(a, text, check.title, saved, sizeof(saved),
+                 "Added to My levels")) {
     where = saved;
-    app_message(a, "Added to My levels");
   }
 
   set_custom(a, text, where);
@@ -276,7 +316,7 @@ void app_scan_custom(App *a) {
 
 static void ghost_path(const App *a, char *out, int size) {
   snprintf(out, (size_t)size, "%s%s%016" PRIx64 ".txt", a->ghosts_dir, SEP,
-           progress_key(app_level_text(a)));
+           app_level_key(a));
 }
 
 void app_load_ghost(App *a) {
@@ -331,14 +371,17 @@ const char *app_level_text(const App *a) {
   return a->level_index >= 0 ? levels_get(a->level_index) : a->custom_text;
 }
 
+uint64_t app_level_key(const App *a) {
+  return a->level_index >= 0 ? levels_key(a->level_index)
+                             : progress_key(a->custom_text);
+}
+
 bool app_level_unlocked(const App *a, int index) {
   (void)a;
-  return index == 0 ||
-         progress_find(progress_key(levels_get(index - 1))) != NULL;
+  return index == 0 || progress_find(levels_key(index - 1)) != NULL;
 }
 
 int app_record_run(App *a) {
-  const char *text = app_level_text(a);
   ProgressRun run = {
       .time_ms = (int)lroundf(a->game.time * 1000.0f),
       .score = a->game.score,
@@ -346,7 +389,7 @@ int app_record_run(App *a) {
       .deaths = a->game.deaths,
       .coins = a->game.coins,
   };
-  int better = progress_record(progress_key(text), &run);
+  int better = progress_record(app_level_key(a), &run);
   if (better < 0) {
     app_message(a, "Too many levels to remember");
     return 0;
@@ -453,10 +496,9 @@ static void handle_drops(App *a) {
     }
 
     char saved[PATH_MAX_LEN];
-    bool kept = app_save_new_level(a, text, check.title, saved, sizeof(saved));
-    if (app_play_text(a, text, kept ? saved : NULL) && kept) {
-      app_message(a, "Pasted level added to My levels");
-    }
+    bool kept = keep_level(a, text, check.title, saved, sizeof(saved),
+                           "Pasted level added to My levels");
+    app_play_text(a, text, kept ? saved : NULL);
   }
 }
 
@@ -464,9 +506,11 @@ static void frame(App *a, bool capturing) {
   (void)capturing;
   layout_canvas(a);
   input_update(a->dt);
+  ui_track_press(a);
   assets_update_music(&a->assets, a->settings.music);
   a->time += a->dt;
   a->message_time -= a->dt;
+  a->close_armed -= a->dt;
 
   if (IsKeyPressed(KEY_F11) ||
       (IsKeyPressed(KEY_ENTER) &&
@@ -529,6 +573,21 @@ static void frame(App *a, bool capturing) {
   }
 #endif
   EndDrawing();
+}
+
+/* Whether the window may close. With unsaved work in the editor, the first
+   request only warns; another within a few seconds closes. */
+static bool may_close(App *a) {
+  bool editing = a->screen == SCREEN_EDITOR ||
+                 (a->screen == SCREEN_PLAY && a->from_editor);
+  if (!editing || !a->editor.dirty || a->close_armed > 0) {
+    return true;
+  }
+
+  a->close_armed = CLOSE_ARMED_TIME;
+  app_message(a, "Unsaved level: close again to quit without saving");
+  assets_play(&a->assets, SFX_ERROR);
+  return false;
 }
 
 static void usage(void) {
@@ -595,7 +654,7 @@ static bool capture_command(const char *command, const char *args) {
       return false;
     }
     ProgressRun run = {(int)lroundf(seconds * 1000.0f), score, gems, 0, 0};
-    progress_record(progress_key(levels_get(level - 1)), &run);
+    progress_record(levels_key(level - 1), &run);
     return true;
   }
 
@@ -688,7 +747,9 @@ int main(int argc, char **argv) {
   }
 #endif
 
-  while (!app.quit && !WindowShouldClose()) {
+  /* raylib clears the close request every frame, so one that is refused
+     is simply forgotten. */
+  while (!app.quit && !(WindowShouldClose() && may_close(&app))) {
     app.dt = fminf(GetFrameTime(), 0.1f);
 #ifdef PLATFORMER_CAPTURE
     if (options.capture != NULL && !capture_step(&app.dt)) {

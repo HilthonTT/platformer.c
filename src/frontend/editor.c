@@ -103,6 +103,9 @@ static void load_level(Editor *e, const Level *level, const char *path) {
   e->erasing = false;
   e->wait_release = true;
   e->brush = 0;
+  e->undo_count = 0;
+  e->redo_count = 0;
+  e->stroke = false;
   e->cursor_x = level->start_x >= 0 ? level->start_x : 2;
   e->cursor_y = level->start_y >= 0 ? level->start_y : e->height - 3;
   /* Start at the left of the map with its bottom just above the palette;
@@ -164,6 +167,74 @@ void editor_resume(App *app) {
   app->screen = SCREEN_EDITOR;
 }
 
+/* ---- Undo ---- */
+
+static void take_snapshot(const Editor *e, EditorSnapshot *out) {
+  out->theme = e->theme;
+  out->width = e->width;
+  out->height = e->height;
+  memcpy(out->cells, e->cells, sizeof(out->cells));
+}
+
+static void swap_snapshot(Editor *e, EditorSnapshot *with) {
+  static EditorSnapshot current;
+  take_snapshot(e, &current);
+  e->theme = with->theme;
+  e->width = with->width;
+  e->height = with->height;
+  memcpy(e->cells, with->cells, sizeof(e->cells));
+  *with = current;
+}
+
+/* Remembers the map as it is, before a change. */
+static void push_undo(Editor *e) {
+  e->redo_count = 0;
+  if (e->undo_count == EDITOR_UNDO_MAX) {
+    memmove(&e->history[0], &e->history[1],
+            sizeof(e->history[0]) * (EDITOR_UNDO_MAX - 1));
+    e->undo_count--;
+  }
+  take_snapshot(e, &e->history[e->undo_count++]);
+}
+
+static void after_history(App *app) {
+  Editor *e = &app->editor;
+  e->cursor_x = e->cursor_x >= e->width ? e->width - 1 : e->cursor_x;
+  e->cursor_y = e->cursor_y >= e->height ? e->height - 1 : e->cursor_y;
+  e->dirty = true;
+  e->quit_armed = false;
+  e->preview_stale = true;
+  e->stroke = false;
+}
+
+static void undo(App *app) {
+  Editor *e = &app->editor;
+  if (e->undo_count == 0) {
+    app_message(app, "Nothing to undo");
+    assets_play(&app->assets, SFX_ERROR);
+    return;
+  }
+  e->undo_count--;
+  e->redo_count++;
+  swap_snapshot(e, &e->history[e->undo_count]);
+  after_history(app);
+  assets_play(&app->assets, SFX_BACK);
+}
+
+static void redo(App *app) {
+  Editor *e = &app->editor;
+  if (e->redo_count == 0) {
+    app_message(app, "Nothing to redo");
+    assets_play(&app->assets, SFX_ERROR);
+    return;
+  }
+  swap_snapshot(e, &e->history[e->undo_count]);
+  e->undo_count++;
+  e->redo_count--;
+  after_history(app);
+  assets_play(&app->assets, SFX_TOGGLE);
+}
+
 /* ---- Editing ---- */
 
 static int count_of(const Editor *e, char c) {
@@ -218,6 +289,12 @@ static void paint(App *app, int x, int y, char c) {
     }
   }
 
+  /* A whole stroke is undone at once. */
+  if (!e->stroke) {
+    push_undo(e);
+    e->stroke = true;
+  }
+
   e->cells[y][x] = c;
   e->dirty = true;
   e->quit_armed = false;
@@ -233,6 +310,9 @@ static void resize(App *app, int dw, int dh) {
     assets_play(&app->assets, SFX_ERROR);
     return;
   }
+
+  /* Shrinking clears what falls outside, so it can only come back by undo. */
+  push_undo(e);
 
   /* Height changes at the top, so the ground stays at the bottom. */
   if (dh > 0) {
@@ -349,6 +429,7 @@ static void menu_change(App *app, int item, int step) {
   Editor *e = &app->editor;
   switch (item) {
   case ITEM_THEME:
+    push_undo(e);
     e->theme = (Theme)(((int)e->theme + step + THEME_COUNT) % THEME_COUNT);
     e->dirty = true;
     e->preview_stale = true;
@@ -380,6 +461,8 @@ static void menu_choose(App *app, int item) {
     break;
   case ITEM_TITLE:
     e->naming = true;
+    snprintf(e->old_title, sizeof(e->old_title), "%s", e->title);
+    e->old_dirty = e->dirty;
     assets_play(&app->assets, SFX_SELECT);
     break;
   case ITEM_QUIT:
@@ -407,10 +490,27 @@ static void update_naming(App *app) {
     e->title[--len] = '\0';
     e->dirty = true;
   }
-  if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_ESCAPE) ||
-      input_button_pressed(GAMEPAD_BUTTON_RIGHT_FACE_DOWN)) {
-    if (e->title[0] == '\0') {
-      snprintf(e->title, sizeof(e->title), "Untitled");
+  if (IsKeyPressed(KEY_ESCAPE) ||
+      input_button_pressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) {
+    snprintf(e->title, sizeof(e->title), "%s", e->old_title);
+    e->dirty = e->old_dirty;
+    e->naming = false;
+    assets_play(&app->assets, SFX_BACK);
+  } else if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) ||
+             input_button_pressed(GAMEPAD_BUTTON_RIGHT_FACE_DOWN)) {
+    /* The level file drops spaces at either end, so do it here too. A
+       title of only spaces keeps the old one. */
+    size_t start = strspn(e->title, " ");
+    len = strlen(e->title);
+    while (len > start && e->title[len - 1] == ' ') {
+      len--;
+    }
+    if (len == start) {
+      snprintf(e->title, sizeof(e->title), "%s", e->old_title);
+      e->dirty = e->old_dirty;
+    } else {
+      memmove(e->title, e->title + start, len - start);
+      e->title[len - start] = '\0';
     }
     e->naming = false;
     assets_play(&app->assets, SFX_TOGGLE);
@@ -551,6 +651,21 @@ static void update_map(App *app) {
     save(app);
     return;
   }
+  /* raylib's keys are positions on a US keyboard: Z on an AZERTY keyboard
+     is KEY_W, so both undo. */
+  bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+  if (ctrl && (key_repeat(KEY_Z) || key_repeat(KEY_W))) {
+    if (shift) {
+      redo(app);
+    } else {
+      undo(app);
+    }
+    return;
+  }
+  if (ctrl && key_repeat(KEY_Y)) {
+    redo(app);
+    return;
+  }
   if (IsKeyPressed(KEY_ESCAPE) ||
       input_button_pressed(GAMEPAD_BUTTON_MIDDLE_RIGHT) ||
       input_pressed(ACTION_PAUSE)) {
@@ -656,6 +771,12 @@ static void update_map(App *app) {
   }
   if (!IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
     e->erasing = false;
+  }
+
+  /* Letting go of everything that paints ends the stroke. Moving the
+     cursor while a key is held keeps painting the same stroke. */
+  if (!paint_down && !erase_down && !e->painting && !e->erasing) {
+    e->stroke = false;
   }
 }
 
@@ -810,7 +931,7 @@ static void draw_status(App *app) {
            e->cursor_x, e->cursor_y);
   ui_text(text, 20, 12, 20, UI_TEXT);
 
-  const char *hint = "Esc menu   F5 playtest   Ctrl+S save";
+  const char *hint = "Esc menu   F5 playtest   Ctrl+Z undo   Ctrl+S save";
   ui_text(hint, w - 20 - (float)ui_text_width(hint, 20), 12, 20, UI_DIM);
 }
 
@@ -907,8 +1028,9 @@ static void draw_menu(App *app) {
   }
 
   if (e->naming) {
-    ui_text_centered("Type a title, then press Enter", first.x + MENU_WIDTH / 2,
-                     last.y + last.height + 14, 20, UI_ACCENT);
+    ui_text_centered("Type a title: Enter keeps it, Esc cancels",
+                     first.x + MENU_WIDTH / 2, last.y + last.height + 14, 20,
+                     UI_ACCENT);
   }
 }
 

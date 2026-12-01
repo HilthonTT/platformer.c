@@ -12,7 +12,17 @@ enum {
   EDITOR_PATH_MAX = 512,
   EDITOR_MIN_WIDTH = 16,
   EDITOR_MIN_HEIGHT = 15,
+  /* Undo steps kept; the oldest is dropped past this. */
+  EDITOR_UNDO_MAX = 100,
 };
+
+/* What undo restores: the map, its size and theme. */
+typedef struct {
+  Theme theme;
+  int width;
+  int height;
+  char cells[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
+} EditorSnapshot;
 
 typedef struct {
   char title[LEVEL_TITLE_MAX];
@@ -42,10 +52,23 @@ typedef struct {
 
   bool menu_open;
   int menu_cursor;
-  /* Typing a new title. */
+  /* Typing a new title, and the title and dirty flag from before, which
+     Esc puts back. */
   bool naming;
+  char old_title[LEVEL_TITLE_MAX];
+  bool old_dirty;
   /* Quit was chosen with unsaved changes; choosing it again quits. */
   bool quit_armed;
+
+  /* history[0 .. undo_count - 1] are the states undo goes back to, newest
+     last; the redo_count after them are the states redo goes forward to,
+     next first. */
+  EditorSnapshot history[EDITOR_UNDO_MAX];
+  int undo_count;
+  int redo_count;
+  /* Set while a paint or erase stroke is held, so the whole stroke is one
+     undo step. */
+  bool stroke;
 
   /* The map as the game sees it, rebuilt after each change, for drawing. */
   bool preview_stale;
