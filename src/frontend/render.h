@@ -31,6 +31,7 @@ void render_ghost(const Assets *assets, float x, float y, unsigned flags,
 /* The sprites used on the HUD and in menus. */
 enum {
   SPRITE_HEART_FULL = 44,
+  SPRITE_HEART_HALF = 45,
   SPRITE_HEART_EMPTY = 46,
   SPRITE_COIN = 151,
   SPRITE_GEM = 67,
@@ -41,5 +42,23 @@ enum {
 
 /* The idle sprite of skin on the characters sheet. */
 int render_skin_sprite(int skin);
+
+/* Draws text in the pixel digits of the tiles sheet: digits, 'x', '.',
+   '%', ':' and spaces, from its top-left at (x, y). large picks the bigger
+   digits. Returns the width drawn. */
+float render_number(const Assets *assets, const char *text, float x, float y,
+                    bool large, float scale, Color tint);
+
+float render_number_width(const char *text, bool large, float scale);
+
+/* Back-layer stamps, the props of several tiles each theme has: how many
+   theme has, the character that places stamp i, a stamp's name (NULL if
+   c places none in theme), and its picture fitted in a size-pixel square
+   at (x, y). */
+int render_stamp_count(Theme theme);
+char render_stamp_key(int i);
+const char *render_stamp_name(Theme theme, char c);
+void render_stamp_icon(const Assets *assets, Theme theme, char c, float x,
+                       float y, float size);
 
 #endif

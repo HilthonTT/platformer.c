@@ -572,20 +572,24 @@ static void draw_hud(const App *app) {
      below. */
   float row =
       (float)GAME_MAX_HP * 17 + 6 + (float)(g->level.gem_count + g->keys) * 15;
-  snprintf(text, sizeof(text), "%d", g->coins);
-  float coins = 22 + (float)ui_text_width(text, 10);
+  snprintf(text, sizeof(text), "x%d", g->coins);
+  float coins = 22 + render_number_width(text, false, 1);
   char lives[16] = "";
-  float lives_x = coins + 10;
+  float lives_x = coins + 8;
   if (g->lives >= 0) {
     snprintf(lives, sizeof(lives), "x%d", g->lives);
-    coins = lives_x + 21 + (float)ui_text_width(lives, 10);
+    coins = lives_x + 21 + render_number_width(lives, false, 1);
   }
   hud_plate(1, 1, fmaxf(row, coins) + 6, 38, 1);
 
   for (int i = 0; i < GAME_MAX_HP; i++) {
-    assets_draw(a, SHEET_TILES,
-                i < g->player.hp ? SPRITE_HEART_FULL : SPRITE_HEART_EMPTY,
-                4 + (float)i * 17, 2, false, WHITE);
+    int sprite = i < g->player.hp ? SPRITE_HEART_FULL : SPRITE_HEART_EMPTY;
+    /* The heart just lost breaks while the player blinks. */
+    if (i == g->player.hp && g->player.invulnerable > 0.5f &&
+        g->status == GAME_PLAYING) {
+      sprite = SPRITE_HEART_HALF;
+    }
+    assets_draw(a, SHEET_TILES, sprite, 4 + (float)i * 17, 2, false, WHITE);
   }
 
   float x = 4 + GAME_MAX_HP * 17 + 4;
@@ -602,7 +606,7 @@ static void draw_hud(const App *app) {
   }
 
   assets_draw(a, SHEET_TILES, SPRITE_COIN, 4, 20, false, WHITE);
-  ui_text(text, 23, 25, 10, UI_TEXT);
+  render_number(a, text, 22, 20, false, 1, WHITE);
   if (lives[0] != '\0') {
     /* The astronaut's head, cut from its sprite so it fits the row. */
     Texture2D sheet = a->sheets[SHEET_CHARACTERS];
@@ -611,7 +615,7 @@ static void draw_hud(const App *app) {
                      18, 16};
     DrawTexturePro(sheet, src, (Rectangle){lives_x, 21, 18, 16},
                    (Vector2){0, 0}, 0, WHITE);
-    ui_text(lives, lives_x + 20, 25, 10, UI_TEXT);
+    render_number(a, lives, lives_x + 20, 20, false, 1, WHITE);
   }
 
   /* Right: score, and the time under it. */
@@ -620,16 +624,18 @@ static void draw_hud(const App *app) {
   snprintf(score, sizeof(score), "%06d", g->score);
   ui_format_time(time, sizeof(time), g->time);
   bool timer = app->settings.show_timer;
-  float w = (float)ui_text_width(score, 10);
+  float w = render_number_width(score, false, 1);
   if (timer) {
-    w = fmaxf(w, (float)ui_text_width(time, 10));
+    w = fmaxf(w, render_number_width(time, false, 1));
   }
 
   float right = view_width(app) - 6;
-  hud_plate(right - w - 5, 1, w + 10, timer ? 30 : 17, 1);
-  ui_text(score, right - (float)ui_text_width(score, 10), 5, 10, UI_TEXT);
+  hud_plate(right - w - 5, 1, w + 10, timer ? 38 : 19, 1);
+  render_number(a, score, right - render_number_width(score, false, 1), 1,
+                false, 1, WHITE);
   if (timer) {
-    ui_text(time, right - (float)ui_text_width(time, 10), 18, 10, UI_ACCENT);
+    render_number(a, time, right - render_number_width(time, false, 1), 19,
+                  false, 1, (Color){255, 224, 140, 255});
   }
 }
 
@@ -739,9 +745,20 @@ void play_draw_ui(App *app) {
     ui_format_time(text, sizeof(text), g->time);
     stat_line("Time", text, box, y,
               !first && (ps->new_best & PROGRESS_BEST_TIME));
-    snprintf(text, sizeof(text), "%d / %d", g->coins, coin_total(&app->level));
+    int total = coin_total(&app->level);
+    snprintf(text, sizeof(text), "%d / %d", g->coins, total);
     stat_line("Coins", text, box, y + 36,
               !first && (ps->new_best & PROGRESS_MOST_COINS));
+    /* The share of coins found, in the big pixel digits, beside the
+       panel. */
+    if (total > 0) {
+      char share[16];
+      snprintf(share, sizeof(share), "%d%%", g->coins * 100 / total);
+      render_number(a, share,
+                    box.x + box.width - render_number_width(share, true, 2) -
+                        8,
+                    panel.y + 96, true, 2, WHITE);
+    }
     snprintf(text, sizeof(text), "%d", g->deaths);
     stat_line("Deaths", text, box, y + 72,
               !first && (ps->new_best & PROGRESS_FEWEST_DEATHS));
