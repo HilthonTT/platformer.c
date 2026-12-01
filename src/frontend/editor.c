@@ -85,7 +85,9 @@ static const Brush BACK_BRUSHES[] = {
     {'v', "Bones", SHEET_TILES, 144},
 };
 
-enum { BACK_BRUSHES_FIXED = (int)(sizeof(BACK_BRUSHES) / sizeof(BACK_BRUSHES[0])) };
+enum {
+  BACK_BRUSHES_FIXED = (int)(sizeof(BACK_BRUSHES) / sizeof(BACK_BRUSHES[0]))
+};
 
 static const Brush ERASER = {' ', "Eraser", SHEET_TILES, -1};
 

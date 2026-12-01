@@ -3,8 +3,8 @@
 #include "levels.h"
 #include "test.h"
 
-#include <stdlib.h>
 #include <ctype.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* A rough check that every built-in level can be finished: from the start,
@@ -245,8 +245,8 @@ static void test_no_scenery_floats(void) {
                   below == '#' || below == 'X' ||
                   ((c == 'I' || c == 'i') && (below == 'I' || below == 'i'));
         if (!ok) {
-          fprintf(stderr, "  level %d: '%c' floats at (%d, %d)\n", i + 1, c,
-                  x, y);
+          fprintf(stderr, "  level %d: '%c' floats at (%d, %d)\n", i + 1, c, x,
+                  y);
         }
         EXPECT(ok);
       }

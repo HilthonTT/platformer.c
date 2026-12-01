@@ -37,8 +37,7 @@ bool tile_is_one_way(Tile tile) {
   return tile == TILE_PLATFORM || tile == TILE_MUSHROOM;
 }
 
-static const char BACK_CHARS[] =
-    "#@%Ii-pZj<>nFX*,;tyrqev1234567890ABCDEG";
+static const char BACK_CHARS[] = "#@%Ii-pZj<>nFX*,;tyrqev1234567890ABCDEG";
 
 bool level_back_char_valid(char c) {
   return c != '\0' && strchr(BACK_CHARS, c) != NULL;

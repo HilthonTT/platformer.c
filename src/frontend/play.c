@@ -755,8 +755,7 @@ void play_draw_ui(App *app) {
       char share[16];
       snprintf(share, sizeof(share), "%d%%", g->coins * 100 / total);
       render_number(a, share,
-                    box.x + box.width - render_number_width(share, true, 2) -
-                        8,
+                    box.x + box.width - render_number_width(share, true, 2) - 8,
                     panel.y + 96, true, 2, WHITE);
     }
     snprintf(text, sizeof(text), "%d", g->deaths);

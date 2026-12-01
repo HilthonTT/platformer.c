@@ -717,8 +717,8 @@ static void update_crusher(Game *game, Entity *e) {
   switch (e->index) {
   case CRUSHER_IDLE: {
     float px = p->x + PW / 2;
-    if (e->timer <= 0 && game->status == GAME_PLAYING &&
-        px > e->x - 4 && px < e->x + e->w + 4 && p->y > e->y + e->h - 4 &&
+    if (e->timer <= 0 && game->status == GAME_PLAYING && px > e->x - 4 &&
+        px < e->x + e->w + 4 && p->y > e->y + e->h - 4 &&
         p->y < e->y + CRUSHER_SIGHT) {
       e->index = CRUSHER_FALLING;
     }
