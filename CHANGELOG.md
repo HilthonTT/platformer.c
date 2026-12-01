@@ -9,6 +9,18 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 
 - Undo and redo in the level editor: Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z.
   A paint stroke, a resize or a theme change is one step.
+- Every level has a back layer of scenery behind the map: hills and
+  mesas, trees, waterfalls, castle towers, factory gantries and pipes, and
+  props from the farm, food and industrial sets. The sky has a nearer row
+  of hills and drifting clouds, ground has depth shading, and blocks join
+  into framed walls.
+- New enemies: the big walker takes two stomps, the hopper bounces along,
+  and the crusher drops on you when you pass below.
+- Heart boxes, mushroom caps to stand on, levers and buttons.
+- The back layer in level files (after a second `---`) and in the editor:
+  Tab switches layers, and each theme has its own props to place.
+- The HUD and the level-complete screen use pixel digits, and the heart
+  just lost flickers at half.
 
 ### Fixed
 

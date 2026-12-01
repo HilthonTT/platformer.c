@@ -112,8 +112,30 @@ theme: grass
 | `V`       | moving platform, up and down   | `x`       | spiky walker (cannot be stomped) |
 | `*`       | decoration             | `b`       | bat (can be stomped)                     |
 | space `.` | empty                  | `g`       | spike ball, moves up and down            |
+| `m`       | mushroom cap (one-way) | `W`       | big walker (takes two stomps)            |
+| `&`       | heart box              | `h`       | hopper (can be stomped)                  |
+|           |                        | `C`       | crusher: drops when you pass below, can be stood on |
+|           |                        | `l` `u`   | lever, button (scenery that reacts to touch) |
 
 Moving platforms and spike balls turn around at walls and at `!`. A jump rises about 3 tiles and clears gaps of about 4 tiles.
+
+### Back layer
+
+A second `---` line after the map starts an optional back layer, the same size as the map, with scenery drawn behind it. Nothing in it can be touched.
+
+| Character | Scenery                 | Character      | Scenery                               |
+| --------- | ----------------------- | -------------- | ------------------------------------- |
+| `#`       | back ground, darker     | `@` `%`        | leaves, leaf clump                    |
+| `I` `i`   | tree trunk, thin trunk  | `-`            | branch                                |
+| `p`       | pipe                    | `j`            | chain                                 |
+| `Z`       | waterfall               | `X`            | crate                                 |
+| `<` `>`   | sign pointing left, right | `n` `F`      | notice board, fence                   |
+| `*`       | decoration              | `,` `;`        | sprout, tall grass                    |
+| `t` `y`   | pine, cactus            | `r` `q`        | red mushroom, tan mushroom            |
+| `e` `v`   | snowman, bones          |                |                                       |
+| `1` to `9`, `0`, `A` to `E`, `G` | props of several tiles, each theme its own: the editor lists them by name | | |
+
+Scenery should stand on something: the map's ground, back ground or a crate, or hang from a pipe or a beam. The tests check that nothing floats.
 
 ## Project layout
 
