@@ -240,6 +240,22 @@ static void handle_event(App *app, const GameEvent *e) {
   case EVENT_GAME_OVER:
     assets_play(a, SFX_ERROR);
     break;
+  case EVENT_CRUSH:
+    assets_play(a, SFX_BOX);
+    spawn_particles(ps, e->x - 8, e->y, 6, (Color){210, 200, 190, 255}, 50, 20,
+                    60);
+    spawn_particles(ps, e->x + 8, e->y, 6, (Color){210, 200, 190, 255}, 50, 20,
+                    60);
+    shake(app, 3);
+    break;
+  case EVENT_SWITCH:
+    assets_play(a, SFX_TOGGLE);
+    spawn_particles(ps, e->x, e->y, 4, (Color){255, 230, 150, 255}, 30, 0, 0);
+    break;
+  case EVENT_HEART_BOX:
+    assets_play(a, SFX_BOX);
+    spawn_particles(ps, e->x, e->y, 8, (Color){255, 110, 120, 255}, 50, 0, 0);
+    break;
   case EVENT_WIN:
     assets_play(a, SFX_DOOR);
     assets_play(a, SFX_WIN);

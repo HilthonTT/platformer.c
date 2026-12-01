@@ -23,6 +23,7 @@ enum {
   SCORE_COIN = 10,
   SCORE_FOOD = 50,
   SCORE_STOMP = 100,
+  SCORE_BIG_STOMP = 250,
   SCORE_GEM = 500,
 };
 
@@ -54,6 +55,16 @@ typedef enum {
   ENT_PLATFORM_H,
   ENT_PLATFORM_V,
   ENT_DECOR,
+  /* An angry block that drops on the player passing below it, then rises
+     back. It can be stood on but not stomped. */
+  ENT_CRUSHER,
+  /* Hops along, turning at walls and ledges. */
+  ENT_HOPPER,
+  /* A walker that takes two stomps. */
+  ENT_BIG_WALKER,
+  /* Scenery that flips or clicks when the player touches it. */
+  ENT_LEVER,
+  ENT_BUTTON,
 } EntityType;
 
 typedef struct {
@@ -77,8 +88,11 @@ typedef struct {
   /* Tile position it spawned at, for picking sprites. */
   int tx;
   int ty;
-  /* Gem slot, or whether a checkpoint is the active one. */
+  /* Gem slot, whether a checkpoint is the active one or a lever is pulled,
+     a crusher's state or a big walker's stomps left. */
   int index;
+  /* Whether the player overlapped it in the last step. */
+  bool touching;
 } Entity;
 
 typedef struct {
@@ -130,6 +144,12 @@ typedef enum {
   EVENT_SPLASH,
   EVENT_WIN,
   EVENT_GAME_OVER,
+  /* A crusher hit the ground. */
+  EVENT_CRUSH,
+  /* A lever or button was touched. */
+  EVENT_SWITCH,
+  /* A heart box was hit and let out a heart. */
+  EVENT_HEART_BOX,
 } EventType;
 
 typedef struct {
@@ -157,6 +177,11 @@ typedef struct {
   int lives;
   float respawn_x;
   float respawn_y;
+  /* The box the player last hit from below, and seconds since, for the
+     bump it makes. */
+  int bump_x;
+  int bump_y;
+  float bump_time;
   /* Events from the latest step only. */
   GameEvent events[GAME_MAX_EVENTS];
   int event_count;

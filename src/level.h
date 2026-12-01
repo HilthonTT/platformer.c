@@ -17,6 +17,9 @@
      w  walker          x  spiky walker    b  bat
      g  spike ball      M  moving platform (horizontal, 3 tiles wide)
      V  moving platform (vertical)         *  decoration
+     m  mushroom cap (one-way platform)    &  heart box
+     C  crusher       h  hopper            W  big walker (two stomps)
+     l  lever         u  button
      space or .  empty
 
    Rows may differ in length; short rows are padded with empty tiles.
@@ -58,6 +61,9 @@ typedef enum {
   TILE_BOX_EMPTY,
   TILE_LOCK,
   TILE_STOP,
+  TILE_MUSHROOM,
+  TILE_BOX_HEART,
+  TILE_BOX_HEART_EMPTY,
 } Tile;
 
 typedef enum {
@@ -87,6 +93,11 @@ typedef enum {
   SPAWN_PLATFORM_H,
   SPAWN_PLATFORM_V,
   SPAWN_DECOR,
+  SPAWN_CRUSHER,
+  SPAWN_HOPPER,
+  SPAWN_BIG_WALKER,
+  SPAWN_LEVER,
+  SPAWN_BUTTON,
 } SpawnType;
 
 typedef struct {
@@ -142,6 +153,10 @@ char level_back_char(const Level *level, int x, int y);
 bool level_back_char_valid(char c);
 
 bool tile_is_solid(Tile tile);
+
+/* A tile the player can stand on but pass up through. Not ladders, whose
+   top rung only is one-way. */
+bool tile_is_one_way(Tile tile);
 
 const char *theme_name(Theme theme);
 

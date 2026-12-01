@@ -30,7 +30,7 @@ static bool blocked(int x, int y) {
 
 static bool supports(int x, int y) {
   Tile tile = level_tile(&level, x, y);
-  return blocked(x, y) || tile == TILE_PLATFORM || tile == TILE_LADDER;
+  return blocked(x, y) || tile_is_one_way(tile) || tile == TILE_LADDER;
 }
 
 static bool stops(int x, int y) {

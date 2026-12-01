@@ -29,7 +29,12 @@ bool theme_from_name(const char *name, Theme *out) {
 
 bool tile_is_solid(Tile tile) {
   return tile == TILE_GROUND || tile == TILE_BLOCK || tile == TILE_BOX ||
-         tile == TILE_BOX_EMPTY || tile == TILE_LOCK;
+         tile == TILE_BOX_EMPTY || tile == TILE_LOCK ||
+         tile == TILE_BOX_HEART || tile == TILE_BOX_HEART_EMPTY;
+}
+
+bool tile_is_one_way(Tile tile) {
+  return tile == TILE_PLATFORM || tile == TILE_MUSHROOM;
 }
 
 static const char BACK_CHARS[] =
@@ -162,6 +167,12 @@ static bool tile_for_char(char c, Tile *out) {
   case '!':
     *out = TILE_STOP;
     return true;
+  case 'm':
+    *out = TILE_MUSHROOM;
+    return true;
+  case '&':
+    *out = TILE_BOX_HEART;
+    return true;
   default:
     return false;
   }
@@ -177,6 +188,8 @@ static bool spawn_for_char(char c, SpawnType *out) {
       {'c', SPAWN_CHECKPOINT}, {'D', SPAWN_DOOR},       {'w', SPAWN_WALKER},
       {'x', SPAWN_SPIKY},      {'b', SPAWN_BAT},        {'g', SPAWN_SAW},
       {'M', SPAWN_PLATFORM_H}, {'V', SPAWN_PLATFORM_V}, {'*', SPAWN_DECOR},
+      {'C', SPAWN_CRUSHER},    {'h', SPAWN_HOPPER},     {'W', SPAWN_BIG_WALKER},
+      {'l', SPAWN_LEVER},      {'u', SPAWN_BUTTON},
   };
 
   for (size_t i = 0; i < sizeof(MAP) / sizeof(MAP[0]); i++) {
@@ -414,6 +427,11 @@ static char tile_char(Tile tile) {
     return 'L';
   case TILE_STOP:
     return '!';
+  case TILE_MUSHROOM:
+    return 'm';
+  case TILE_BOX_HEART:
+  case TILE_BOX_HEART_EMPTY:
+    return '&';
   case TILE_EMPTY:
     break;
   }
@@ -421,7 +439,7 @@ static char tile_char(Tile tile) {
 }
 
 static char spawn_char(SpawnType type) {
-  static const char CHARS[] = "o$+kfScDwxbgMV*";
+  static const char CHARS[] = "o$+kfScDwxbgMV*ChWlu";
   return (int)type >= 0 && (size_t)type < sizeof(CHARS) - 1 ? CHARS[type] : ' ';
 }
 
