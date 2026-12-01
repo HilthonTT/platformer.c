@@ -46,6 +46,11 @@ bool input_button_down(int button);
 int input_bound_key(Bind bind, int slot);
 int input_bound_button(Bind bind);
 
+/* The key to show in on-screen prompts for bind: its first bound key, or
+   for Pause with no key, Esc, which then pauses. BIND_NONE if there is
+   none. */
+int input_prompt_key(Bind bind);
+
 /* The key or gamepad button pressed this frame, or BIND_NONE, for
    rebinding. */
 int input_key_pressed_any(void);

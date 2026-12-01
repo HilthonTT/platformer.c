@@ -179,7 +179,7 @@ static int prompt_pieces(Prompt prompt, PromptPiece out[2]) {
              : prompt == PROMPT_PAUSE ? BIND_PAUSE
                                       : BIND_RESTART;
     out[0] = pad ? button_piece(input_bound_button(b))
-                 : key_piece(input_bound_key(b, 0));
+                 : key_piece(input_prompt_key(b));
     return 1;
   }
   case PROMPT_CLIMB:
@@ -198,8 +198,8 @@ static int prompt_pieces(Prompt prompt, PromptPiece out[2]) {
       out[1] = button_piece(b);
       return 2;
     }
-    out[0] = key_piece(input_bound_key(pair[0], 0));
-    out[1] = key_piece(input_bound_key(pair[1], 0));
+    out[0] = key_piece(input_prompt_key(pair[0]));
+    out[1] = key_piece(input_prompt_key(pair[1]));
     return 2;
   case PROMPT_EDIT:
     out[0] =
@@ -373,9 +373,19 @@ bool ui_button(const App *app, const char *label, Rectangle r, bool selected) {
   return hover;
 }
 
+/* Where the left button last went down, in UI units. */
+static Vector2 press_at = {-1e9f, -1e9f};
+
+void ui_track_press(const App *app) {
+  if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+    press_at = ui_mouse(app);
+  }
+}
+
 bool ui_clicked(const App *app, Rectangle rect) {
   return IsMouseButtonReleased(MOUSE_BUTTON_LEFT) &&
-         CheckCollisionPointRec(ui_mouse(app), rect);
+         CheckCollisionPointRec(ui_mouse(app), rect) &&
+         CheckCollisionPointRec(press_at, rect);
 }
 
 void ui_bar(const Assets *assets, Rectangle r, float fraction) {

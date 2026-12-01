@@ -120,8 +120,9 @@ $(GEN_DIR)/assets_data.h: $(ASSETS)
 	done > $@
 
 # Writes every built-in level as a NUL-terminated byte array, plus
-# LEVEL_TEXTS listing them in file name order.
-$(GEN_DIR)/levels_data.h: $(LEVEL_FILES)
+# LEVEL_TEXTS listing them in file name order, and LEVEL_NAMES with their
+# file names without .txt.
+$(GEN_DIR)/levels_data.h: $(LEVEL_FILES) Makefile
 	@mkdir -p $(@D)
 	@{ i=0; for f in $(LEVEL_FILES); do \
 	    echo "static const unsigned char LEVEL_$$i[] = {"; \
@@ -131,6 +132,9 @@ $(GEN_DIR)/levels_data.h: $(LEVEL_FILES)
 	  done; \
 	  echo 'static const unsigned char *const LEVEL_TEXTS[] = {'; \
 	  i=0; for f in $(LEVEL_FILES); do echo "LEVEL_$$i,"; i=$$((i + 1)); done; \
+	  echo '};'; \
+	  echo 'static const char *const LEVEL_NAMES[] = {'; \
+	  for f in $(LEVEL_FILES); do echo "\"$$(basename "$$f" .txt)\","; done; \
 	  echo '};'; } > $@
 
 $(BUILD_DIR)/$(SRC_DIR)/levels.o: $(GEN_DIR)/levels_data.h

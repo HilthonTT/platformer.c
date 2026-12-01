@@ -239,12 +239,35 @@ static void test_every_pool_has_a_floor(void) {
   }
 }
 
+/* Saved progress and ghosts find built-in levels by levels_key, so it must
+   never change: a changed key loses players' records and locks the levels
+   after it. */
+static void test_level_keys_are_stable(void) {
+  EXPECT(levels_key(-1) == 0);
+  EXPECT(levels_key(levels_count()) == 0);
+  EXPECT(levels_name(levels_count()) == NULL);
+
+  /* The keys version 1.0.0 saved progress under. */
+  EXPECT(strcmp(levels_name(0), "01-first-steps") == 0);
+  EXPECT(levels_key(0) == 0xeb1faaa74847c4d7ULL);
+  EXPECT(strcmp(levels_name(11), "12-shadow-spire") == 0);
+  EXPECT(levels_key(11) == 0xdc09597367bdfab4ULL);
+
+  for (int i = 0; i < levels_count(); i++) {
+    EXPECT(levels_key(i) != 0);
+    for (int j = 0; j < i; j++) {
+      EXPECT(levels_key(i) != levels_key(j));
+    }
+  }
+}
+
 int main(void) {
   RUN_TEST(test_every_level_parses);
   RUN_TEST(test_every_level_has_keys_for_its_locks);
   RUN_TEST(test_every_level_looks_finishable);
   RUN_TEST(test_every_level_is_safe_at_the_start);
   RUN_TEST(test_every_pool_has_a_floor);
+  RUN_TEST(test_level_keys_are_stable);
 
   return TEST_REPORT();
 }

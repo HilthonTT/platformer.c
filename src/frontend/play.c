@@ -523,7 +523,9 @@ void play_update(App *app) {
         app->game.status_time >= COMPLETE_DELAY) {
       ps->overlay = OVERLAY_COMPLETE;
       ps->cursor = 0;
-      ps->new_best = app_record_run(app);
+      /* A playtest is of a draft that may change before it is saved, so it
+         leaves no record or ghost behind. */
+      ps->new_best = app->from_editor ? 0 : app_record_run(app);
       if ((ps->new_best & PROGRESS_BEST_TIME) != 0) {
         app_save_ghost(app);
       }

@@ -84,7 +84,12 @@ void ui_panel(const Assets *assets, Rectangle rect, UiTexture texture);
 bool ui_button(const App *app, const char *label, Rectangle rect,
                bool selected);
 
-/* True when the left mouse button was released over rect this frame. */
+/* Notes where the left mouse button went down, for ui_clicked. Call once a
+   frame, before the screens update. */
+void ui_track_press(const App *app);
+
+/* True when the left mouse button was released over rect this frame, having
+   been pressed over it too, so letting go of a drag is not a click. */
 bool ui_clicked(const App *app, Rectangle rect);
 
 /* A horizontal bar filled to fraction (0 to 1). */

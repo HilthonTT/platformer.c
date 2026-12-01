@@ -91,7 +91,7 @@ void menus_init(App *app) {
 /* The first level not finished yet, or the last one. */
 static int next_level(void) {
   for (int i = 0; i < levels_count(); i++) {
-    if (progress_find(progress_key(levels_get(i))) == NULL) {
+    if (progress_find(levels_key(i)) == NULL) {
       return i;
     }
   }
@@ -316,7 +316,7 @@ static void draw_card(App *app, int i) {
   }
 
   ui_panel(a, r, UI_PANEL_INSET);
-  const ProgressRecord *record = progress_find(progress_key(levels_get(i)));
+  const ProgressRecord *record = progress_find(levels_key(i));
 
   char number[16];
   snprintf(number, sizeof(number), "%d", i + 1);
@@ -372,7 +372,7 @@ static void draw_levels(App *app) {
   /* Details of the selected level. */
   ui_panel(a, info, UI_PANEL_INSET);
   int sel = app->levels_cursor;
-  const ProgressRecord *record = progress_find(progress_key(levels_get(sel)));
+  const ProgressRecord *record = progress_find(levels_key(sel));
   char text[128];
   if (!app_level_unlocked(app, sel)) {
     snprintf(text, sizeof(text), "Finish level %d to unlock this one", sel);

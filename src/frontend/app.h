@@ -10,6 +10,7 @@
 
 #include <raylib.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 enum {
   /* The game draws into a canvas this many pixels tall (15 tiles), scaled
@@ -130,6 +131,9 @@ typedef struct {
   int custom_cursor;
   /* Settings' "Reset progress" asks again before it clears anything. */
   bool reset_armed;
+  /* Seconds left in which a second request to close the window quits even
+     though the editor has unsaved changes. */
+  float close_armed;
 
   /* The levels folder: the player's own levels, found when the custom
      screen opens. */
@@ -167,6 +171,11 @@ void app_save_progress(App *app);
 bool app_level_unlocked(const App *app, int index);
 
 const char *app_level_text(const App *app);
+
+/* The key of the level being played, for its progress record and ghost:
+   levels_key for a built-in level, progress_key of the text for others. The
+   level text must not be NULL. */
+uint64_t app_level_key(const App *app);
 
 /* Plays text as a custom level. path is the file it came from, or NULL.
    Returns false, with a message, if it is not a level. */
