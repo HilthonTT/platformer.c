@@ -4,6 +4,7 @@
 #include "test.h"
 
 #include <stdlib.h>
+#include <ctype.h>
 #include <string.h>
 
 /* A rough check that every built-in level can be finished: from the start,
@@ -224,6 +225,35 @@ static void test_every_level_is_safe_at_the_start(void) {
   }
 }
 
+/* Scenery on the back layer stands on something: a solid or one-way tile,
+   back ground, a crate, or the rest of its own trunk. Nothing floats. */
+static void test_no_scenery_floats(void) {
+  for (int i = 0; i < levels_count(); i++) {
+    EXPECT(level_parse(&level, levels_get(i), NULL));
+    for (int y = 0; y < level.height; y++) {
+      for (int x = 0; x < level.width; x++) {
+        char c = level_back_char(&level, x, y);
+        /* Leaves, branches, pipes, waterfalls and chains may hang; stamps
+           are several tiles wide and checked when the levels are made. */
+        bool stamp = isdigit((unsigned char)c) || strchr("ABCDEG", c) != NULL;
+        if (c == 0 || strchr(" #@%-pZj", c) != NULL || stamp) {
+          continue;
+        }
+        char below = level_back_char(&level, x, y + 1);
+        Tile under = y + 1 < level.height ? level.tiles[y + 1][x] : TILE_EMPTY;
+        bool ok = tile_is_solid(under) || tile_is_one_way(under) ||
+                  below == '#' || below == 'X' ||
+                  ((c == 'I' || c == 'i') && (below == 'I' || below == 'i'));
+        if (!ok) {
+          fprintf(stderr, "  level %d: '%c' floats at (%d, %d)\n", i + 1, c,
+                  x, y);
+        }
+        EXPECT(ok);
+      }
+    }
+  }
+}
+
 /* Water on the bottom row would let the player sink out of the map. */
 static void test_every_pool_has_a_floor(void) {
   for (int i = 0; i < levels_count(); i++) {
@@ -267,6 +297,7 @@ int main(void) {
   RUN_TEST(test_every_level_looks_finishable);
   RUN_TEST(test_every_level_is_safe_at_the_start);
   RUN_TEST(test_every_pool_has_a_floor);
+  RUN_TEST(test_no_scenery_floats);
   RUN_TEST(test_level_keys_are_stable);
 
   return TEST_REPORT();
