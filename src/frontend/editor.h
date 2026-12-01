@@ -22,6 +22,7 @@ typedef struct {
   int width;
   int height;
   char cells[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
+  char back[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
 } EditorSnapshot;
 
 typedef struct {
@@ -29,8 +30,14 @@ typedef struct {
   Theme theme;
   int width;
   int height;
-  /* The map, one level character per cell. */
+  /* The map, one level character per cell, and the back layer behind
+     it. */
   char cells[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
+  char back[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
+  /* Painting the back layer rather than the map, and the brush each
+     layer had last. */
+  bool on_back;
+  int other_brush;
   /* Where Save writes, or "" until the level is first saved. */
   char path[EDITOR_PATH_MAX];
   bool dirty;

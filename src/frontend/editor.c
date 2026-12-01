@@ -37,10 +37,17 @@ static const Brush BRUSHES[] = {
     {'+', "Heart", SHEET_TILES, SPRITE_HEART_FULL},
     {'f', "Food", SHEET_FOOD, 13},
     {'S', "Spring", SHEET_TILES, 108},
+    {'m', "Mushroom cap", SHEET_TILES, 13},
+    {'&', "Heart box", SHEET_TILES, 11},
     {'w', "Walker", SHEET_CHARACTERS, 18},
     {'x', "Spiky walker", SHEET_CHARACTERS, 15},
+    {'W', "Big walker (two stomps)", SHEET_CHARACTERS, 21},
+    {'h', "Hopper", SHEET_CHARACTERS, 13},
     {'b', "Bat", SHEET_CHARACTERS, 24},
     {'g', "Spike ball", SHEET_CHARACTERS, 8},
+    {'C', "Crusher", SHEET_CHARACTERS, 12},
+    {'l', "Lever", SHEET_TILES, 64},
+    {'u', "Button", SHEET_TILES, 148},
     {'M', "Moving platform (sideways)", SHEET_TILES, 153},
     {'V', "Moving platform (up/down)", SHEET_TILES, 154},
     {'!', "Platform stop", SHEET_TILES, -1},
@@ -48,7 +55,67 @@ static const Brush BRUSHES[] = {
     {' ', "Eraser", SHEET_TILES, -1},
 };
 
-enum { BRUSH_COUNT = (int)(sizeof(BRUSHES) / sizeof(BRUSHES[0])) };
+enum { FRONT_BRUSHES = (int)(sizeof(BRUSHES) / sizeof(BRUSHES[0])) };
+
+/* The back layer's brushes. The theme's stamps come after these, and the
+   eraser last. */
+static const Brush BACK_BRUSHES[] = {
+    {'#', "Back ground", SHEET_TILES, 122},
+    {'@', "Leaves", SHEET_TILES, 18},
+    {'I', "Tree trunk", SHEET_TILES, 137},
+    {'i', "Thin trunk", SHEET_TILES, 116},
+    {'-', "Branch", SHEET_TILES, 119},
+    {'%', "Leaf clump", SHEET_TILES, 98},
+    {'p', "Pipe", SHEET_TILES, 133},
+    {'Z', "Waterfall", SHEET_TILES, 54},
+    {'j', "Chain", SHEET_TILES, 8},
+    {'<', "Sign (left)", SHEET_TILES, 87},
+    {'>', "Sign (right)", SHEET_TILES, 88},
+    {'n', "Notice board", SHEET_TILES, 86},
+    {'F', "Fence", SHEET_TILES, 106},
+    {'X', "Crate", SHEET_TILES, 26},
+    {'*', "Decoration", SHEET_TILES, 124},
+    {',', "Sprout", SHEET_TILES, 124},
+    {';', "Tall grass", SHEET_TILES, 125},
+    {'t', "Pine", SHEET_TILES, 126},
+    {'y', "Cactus", SHEET_TILES, 127},
+    {'r', "Red mushroom", SHEET_TILES, 128},
+    {'q', "Tan mushroom", SHEET_TILES, 129},
+    {'e', "Snowman", SHEET_TILES, 145},
+    {'v', "Bones", SHEET_TILES, 144},
+};
+
+enum { BACK_BRUSHES_FIXED = (int)(sizeof(BACK_BRUSHES) / sizeof(BACK_BRUSHES[0])) };
+
+static const Brush ERASER = {' ', "Eraser", SHEET_TILES, -1};
+
+static int brush_count(const Editor *e) {
+  if (!e->on_back) {
+    return FRONT_BRUSHES;
+  }
+  return BACK_BRUSHES_FIXED + render_stamp_count(e->theme) + 1;
+}
+
+/* Brush i of the layer being painted. A theme stamp's brush has the sheet
+   SHEET_COUNT: its picture is the stamp's. */
+static Brush brush_at(const Editor *e, int i) {
+  if (!e->on_back) {
+    return BRUSHES[i];
+  }
+  if (i < BACK_BRUSHES_FIXED) {
+    return BACK_BRUSHES[i];
+  }
+  int stamp = i - BACK_BRUSHES_FIXED;
+  if (stamp < render_stamp_count(e->theme)) {
+    char c = render_stamp_key(stamp);
+    return (Brush){c, render_stamp_name(e->theme, c), SHEET_COUNT, 0};
+  }
+  return ERASER;
+}
+
+static Brush current_brush(const Editor *e) {
+  return brush_at(e, e->brush);
+}
 
 static const float T = (float)TILE_SIZE;
 static const float PALETTE_HEIGHT = 112.0f;
@@ -69,6 +136,28 @@ static void editor_text(const Editor *e, char *out, int size) {
     row[e->width] = '\0';
     len += snprintf(out + len, (size_t)(size - len), "%s\n", row);
   }
+
+  /* The back layer, if it has anything, down to its last row in use. */
+  int rows = 0;
+  for (int y = 0; y < e->height; y++) {
+    for (int x = 0; x < e->width; x++) {
+      if (e->back[y][x] != ' ') {
+        rows = y + 1;
+      }
+    }
+  }
+  if (rows > 0 && len >= 0 && len < size) {
+    len += snprintf(out + len, (size_t)(size - len), "---\n");
+  }
+  for (int y = 0; y < rows && len >= 0 && len < size; y++) {
+    int n = e->width;
+    while (n > 0 && e->back[y][n - 1] == ' ') {
+      n--;
+    }
+    memcpy(row, e->back[y], (size_t)n);
+    row[n] = '\0';
+    len += snprintf(out + len, (size_t)(size - len), "%s\n", row);
+  }
 }
 
 enum { TEXT_MAX = LEVEL_MAX_WIDTH * LEVEL_MAX_HEIGHT * 2 + 256 };
@@ -84,6 +173,9 @@ static void refresh_preview(Editor *e) {
 
 static void load_level(Editor *e, const Level *level, const char *path) {
   memset(e->cells, ' ', sizeof(e->cells));
+  memset(e->back, ' ', sizeof(e->back));
+  e->on_back = false;
+  e->other_brush = 0;
   snprintf(e->title, sizeof(e->title), "%s", level->title);
   e->theme = level->theme;
   e->width = level->width < EDITOR_MIN_WIDTH ? EDITOR_MIN_WIDTH : level->width;
@@ -92,6 +184,7 @@ static void load_level(Editor *e, const Level *level, const char *path) {
   for (int y = 0; y < level->height; y++) {
     for (int x = 0; x < level->width; x++) {
       e->cells[y][x] = level_cell_char(level, x, y);
+      e->back[y][x] = level_back_char(level, x, y);
     }
   }
   snprintf(e->path, sizeof(e->path), "%s", path != NULL ? path : "");
@@ -174,6 +267,7 @@ static void take_snapshot(const Editor *e, EditorSnapshot *out) {
   out->width = e->width;
   out->height = e->height;
   memcpy(out->cells, e->cells, sizeof(out->cells));
+  memcpy(out->back, e->back, sizeof(out->back));
 }
 
 static void swap_snapshot(Editor *e, EditorSnapshot *with) {
@@ -183,6 +277,7 @@ static void swap_snapshot(Editor *e, EditorSnapshot *with) {
   e->width = with->width;
   e->height = with->height;
   memcpy(e->cells, with->cells, sizeof(e->cells));
+  memcpy(e->back, with->back, sizeof(e->back));
   *with = current;
 }
 
@@ -201,6 +296,9 @@ static void after_history(App *app) {
   Editor *e = &app->editor;
   e->cursor_x = e->cursor_x >= e->width ? e->width - 1 : e->cursor_x;
   e->cursor_y = e->cursor_y >= e->height ? e->height - 1 : e->cursor_y;
+  if (e->brush >= brush_count(e)) {
+    e->brush = brush_count(e) - 1;
+  }
   e->dirty = true;
   e->quit_armed = false;
   e->preview_stale = true;
@@ -248,7 +346,7 @@ static int count_of(const Editor *e, char c) {
 }
 
 static bool is_object(char c) {
-  return strchr("o$+kfScDwxbgMV*", c) != NULL && c != '\0';
+  return strchr("o$+kfScDwxbgMV*ChWlu", c) != NULL && c != '\0';
 }
 
 static int object_count(const Editor *e) {
@@ -263,8 +361,26 @@ static int object_count(const Editor *e) {
 
 static void paint(App *app, int x, int y, char c) {
   Editor *e = &app->editor;
-  if (x < 0 || x >= e->width || y < 0 || y >= e->height ||
-      e->cells[y][x] == c) {
+  if (x < 0 || x >= e->width || y < 0 || y >= e->height) {
+    return;
+  }
+
+  if (e->on_back) {
+    if (e->back[y][x] == c) {
+      return;
+    }
+    if (!e->stroke) {
+      push_undo(e);
+      e->stroke = true;
+    }
+    e->back[y][x] = c;
+    e->dirty = true;
+    e->quit_armed = false;
+    e->preview_stale = true;
+    return;
+  }
+
+  if (e->cells[y][x] == c) {
     return;
   }
 
@@ -315,16 +431,20 @@ static void resize(App *app, int dw, int dh) {
   push_undo(e);
 
   /* Height changes at the top, so the ground stays at the bottom. */
-  if (dh > 0) {
-    memmove(e->cells[dh], e->cells[0], (size_t)e->height * LEVEL_MAX_WIDTH);
-    memset(e->cells[0], ' ', (size_t)dh * LEVEL_MAX_WIDTH);
-  } else if (dh < 0) {
-    memmove(e->cells[0], e->cells[-dh], (size_t)h * LEVEL_MAX_WIDTH);
-    memset(e->cells[h], ' ', (size_t)(-dh) * LEVEL_MAX_WIDTH);
-  }
-  for (int y = 0; y < LEVEL_MAX_HEIGHT; y++) {
-    for (int x = w; x < LEVEL_MAX_WIDTH; x++) {
-      e->cells[y][x] = ' ';
+  char(*layers[2])[LEVEL_MAX_WIDTH] = {e->cells, e->back};
+  for (int l = 0; l < 2; l++) {
+    char(*cells)[LEVEL_MAX_WIDTH] = layers[l];
+    if (dh > 0) {
+      memmove(cells[dh], cells[0], (size_t)e->height * LEVEL_MAX_WIDTH);
+      memset(cells[0], ' ', (size_t)dh * LEVEL_MAX_WIDTH);
+    } else if (dh < 0) {
+      memmove(cells[0], cells[-dh], (size_t)h * LEVEL_MAX_WIDTH);
+      memset(cells[h], ' ', (size_t)(-dh) * LEVEL_MAX_WIDTH);
+    }
+    for (int y = 0; y < LEVEL_MAX_HEIGHT; y++) {
+      for (int x = w; x < LEVEL_MAX_WIDTH; x++) {
+        cells[y][x] = ' ';
+      }
     }
   }
 
@@ -431,6 +551,9 @@ static void menu_change(App *app, int item, int step) {
   case ITEM_THEME:
     push_undo(e);
     e->theme = (Theme)(((int)e->theme + step + THEME_COUNT) % THEME_COUNT);
+    if (e->brush >= brush_count(e)) {
+      e->brush = brush_count(e) - 1;
+    }
     e->dirty = true;
     e->preview_stale = true;
     assets_play(&app->assets, SFX_TOGGLE);
@@ -712,8 +835,19 @@ static void update_map(App *app) {
     step = 1;
   }
   if (step != 0) {
-    e->brush = (e->brush + step + BRUSH_COUNT) % BRUSH_COUNT;
+    int count = brush_count(e);
+    e->brush = (e->brush + step + count) % count;
     assets_play(&app->assets, SFX_MOVE);
+  }
+  /* Tab or Select switches between the map and the back layer. */
+  if (IsKeyPressed(KEY_TAB) ||
+      input_button_pressed(GAMEPAD_BUTTON_MIDDLE_LEFT)) {
+    int brush = e->brush;
+    e->on_back = !e->on_back;
+    e->brush = e->other_brush < brush_count(e) ? e->other_brush : 0;
+    e->other_brush = brush;
+    e->stroke = false;
+    assets_play(&app->assets, SFX_TOGGLE);
   }
   if (IsKeyPressed(KEY_T)) {
     menu_change(app, ITEM_THEME, 1);
@@ -730,7 +864,7 @@ static void update_map(App *app) {
     e->wait_release = paint_down || erase_down || IsKeyDown(KEY_ENTER);
   } else {
     if (paint_down) {
-      paint(app, e->cursor_x, e->cursor_y, BRUSHES[e->brush].c);
+      paint(app, e->cursor_x, e->cursor_y, current_brush(e).c);
     }
     if (erase_down) {
       paint(app, e->cursor_x, e->cursor_y, ' ');
@@ -760,7 +894,7 @@ static void update_map(App *app) {
       e->erasing = true;
     }
     if (inside && e->painting && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
-      paint(app, mx, my, BRUSHES[e->brush].c);
+      paint(app, mx, my, current_brush(e).c);
     }
     if (inside && e->erasing && IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
       paint(app, mx, my, ' ');
@@ -792,7 +926,7 @@ static Rectangle brush_cell(const App *app, int i, int first) {
 static int palette_first(const App *app) {
   int fit = (int)((ui_width(app) - 48) / 64.0f);
   int first = app->editor.brush - fit / 2;
-  int max = BRUSH_COUNT - fit;
+  int max = brush_count(&app->editor) - fit;
   if (first > max) {
     first = max;
   }
@@ -801,7 +935,7 @@ static int palette_first(const App *app) {
 
 static void update_palette_clicks(App *app) {
   int first = palette_first(app);
-  for (int i = first; i < BRUSH_COUNT; i++) {
+  for (int i = first; i < brush_count(&app->editor); i++) {
     Rectangle r = brush_cell(app, i, first);
     if (r.x + r.width > ui_width(app)) {
       break;
@@ -875,6 +1009,18 @@ void editor_draw(App *app) {
   DrawRectangleLines(0, 0, e->width * TILE_SIZE, e->height * TILE_SIZE,
                      (Color){255, 214, 92, 160});
 
+  /* On the back layer the map in front fades, so what is behind shows. */
+  if (e->on_back) {
+    for (int y = y0 < 0 ? 0 : y0; y < e->height && y <= y1; y++) {
+      for (int x = x0 < 0 ? 0 : x0; x < e->width && x <= x1; x++) {
+        if (e->cells[y][x] != ' ' && e->cells[y][x] != '.') {
+          DrawRectangle(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE,
+                        (Color){20, 14, 30, 130});
+        }
+      }
+    }
+  }
+
   for (int y = y0 < 0 ? 0 : y0; y < e->height && y <= y1; y++) {
     for (int x = x0 < 0 ? 0 : x0; x < e->width && x <= x1; x++) {
       if (e->cells[y][x] == '!') {
@@ -889,8 +1035,11 @@ void editor_draw(App *app) {
   if (!e->menu_open) {
     float cx = (float)e->cursor_x * T;
     float cy = (float)e->cursor_y * T;
-    const Brush *b = &BRUSHES[e->brush];
-    if (b->sprite >= 0) {
+    Brush brush = current_brush(e);
+    const Brush *b = &brush;
+    if (b->sheet == SHEET_COUNT) {
+      render_stamp_icon(&app->assets, e->theme, b->c, cx, cy, T);
+    } else if (b->sprite >= 0) {
       int sprite = b->sheet == SHEET_CHARACTERS && b->c == 'P'
                        ? render_skin_sprite(app->settings.skin)
                        : b->sprite;
@@ -907,6 +1056,11 @@ void editor_draw(App *app) {
 }
 
 static void draw_brush_icon(const App *app, const Brush *b, Rectangle r) {
+  if (b->sheet == SHEET_COUNT) {
+    render_stamp_icon(&app->assets, app->editor.theme, b->c, r.x + 6, r.y + 4,
+                      r.width - 12);
+    return;
+  }
   if (b->sprite < 0) {
     const char *glyph = b->c == ' ' ? "X" : "!";
     ui_text_centered(glyph, r.x + r.width / 2, r.y + 14, 20, UI_INK);
@@ -926,9 +1080,9 @@ static void draw_status(App *app) {
                 (Color){20, 14, 30, 220});
 
   char text[160];
-  snprintf(text, sizeof(text), "%s%s   %s   %dx%d   (%d, %d)", e->title,
+  snprintf(text, sizeof(text), "%s%s   %s   %dx%d   (%d, %d)   %s", e->title,
            e->dirty ? " *" : "", theme_name(e->theme), e->width, e->height,
-           e->cursor_x, e->cursor_y);
+           e->cursor_x, e->cursor_y, e->on_back ? "BACK LAYER" : "map");
   ui_text(text, 20, 12, 20, UI_TEXT);
 
   const char *hint = "Esc menu   F5 playtest   Ctrl+Z undo   Ctrl+S save";
@@ -942,16 +1096,17 @@ static void draw_palette(App *app) {
   DrawRectangle(-2000, (int)top, 6000, (int)PALETTE_HEIGHT + 2000,
                 (Color){20, 14, 30, 220});
 
-  const Brush *b = &BRUSHES[e->brush];
+  Brush brush = current_brush(e);
   char text[96];
-  snprintf(text, sizeof(text), "%s  '%c'", b->name, b->c == ' ' ? '.' : b->c);
+  snprintf(text, sizeof(text), "%s  '%c'", brush.name,
+           brush.c == ' ' ? '.' : brush.c);
   ui_text(text, 24, top + 8, 20, UI_ACCENT);
-  const char *hint = "Q/E or wheel: brush   Left click: paint   Right: erase   "
-                     "Middle: pan";
+  const char *hint = "Tab: map/back layer   Q/E or wheel: brush   Left click: "
+                     "paint   Right: erase   Middle: pan";
   ui_text(hint, w - 24 - (float)ui_text_width(hint, 10), top + 14, 10, UI_DIM);
 
   int first = palette_first(app);
-  for (int i = first; i < BRUSH_COUNT; i++) {
+  for (int i = first; i < brush_count(e); i++) {
     Rectangle r = brush_cell(app, i, first);
     if (r.x + r.width > w) {
       break;
@@ -960,8 +1115,10 @@ static void draw_palette(App *app) {
       DrawRectangleRec((Rectangle){r.x - 4, r.y - 4, r.width + 8, r.height + 8},
                        UI_ACCENT);
     }
-    ui_panel(&app->assets, r, UI_PANEL_INSET);
-    draw_brush_icon(app, &BRUSHES[i], r);
+    /* Back-layer brushes sit on the darker squares. */
+    ui_panel(&app->assets, r, e->on_back ? UI_SQUARE_DARK : UI_SQUARE);
+    Brush b = brush_at(e, i);
+    draw_brush_icon(app, &b, r);
   }
 }
 
