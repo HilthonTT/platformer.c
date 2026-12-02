@@ -116,6 +116,7 @@ ifdef WEB
   LDFLAGS += -sUSE_GLFW=3 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 \
              -sENVIRONMENT=web -lidbfs.js \
              -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_web_deliver_paste,_web_storage_ready \
+             -sEXPORTED_RUNTIME_METHODS=HEAPF32 \
              --js-library web/library.js --shell-file web/shell.html
   # emcc optimizes the JavaScript at link time, and without an -O flag
   # there it ships the unoptimized runtime with its debug checks.
