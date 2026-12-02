@@ -598,6 +598,8 @@ static void frame(App *a, bool capturing) {
   if (a->screen != SCREEN_PLAY || a->play.overlay != OVERLAY_NONE) {
 #ifdef PLATFORMER_CAPTURE
     ui_cursor(a, capturing ? capture_cursor() : IsCursorOnScreen());
+#elif WEB_BUILD
+    ui_cursor(a, web_cursor_on_page());
 #else
     ui_cursor(a, IsCursorOnScreen());
 #endif
@@ -827,7 +829,11 @@ int main(int argc, char **argv) {
   InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Platformer");
   SetWindowMinSize(MIN_WIDTH, MIN_HEIGHT);
   SetExitKey(KEY_NULL);
+  /* The game draws its own cursor. In the browser, HideCursor locks the
+     pointer and freezes the mouse position, so the page hides it instead. */
+#if !WEB_BUILD
   HideCursor();
+#endif
 #if !WEB_BUILD
   /* In the browser, frames follow the display's own rate. */
   SetTargetFPS(GetMonitorRefreshRate(GetCurrentMonitor()) > 0

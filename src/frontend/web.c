@@ -5,8 +5,8 @@
 #if WEB_BUILD
 #include <emscripten.h>
 
-/* web_init, web_persist, web_is_fullscreen, web_set_fullscreen and
-   web_set_unsaved are in web/library.js. */
+/* web_init, web_persist, web_is_fullscreen, web_set_fullscreen,
+   web_set_unsaved and web_cursor_on_page are in web/library.js. */
 
 static bool storage_ready = false;
 static char *pasted = NULL;
@@ -51,6 +51,10 @@ void web_set_fullscreen(bool on) {
 
 void web_set_unsaved(bool unsaved) {
   (void)unsaved;
+}
+
+bool web_cursor_on_page(void) {
+  return true;
 }
 
 char *web_take_paste(void) {

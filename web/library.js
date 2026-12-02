@@ -3,8 +3,15 @@
 
 addToLibrary({
   $platformerUnsaved: false,
+  $platformerCursorOnPage: false,
 
-  web_init__deps: ["$FS", "$IDBFS", "$stringToNewUTF8", "$platformerUnsaved"],
+  web_init__deps: [
+    "$FS",
+    "$IDBFS",
+    "$stringToNewUTF8",
+    "$platformerUnsaved",
+    "$platformerCursorOnPage",
+  ],
   web_init: () => {
     // The data folder lives in IndexedDB, so progress, settings, ghosts and
     // the player's own levels survive a reload. Loading it is asynchronous;
@@ -33,6 +40,33 @@ addToLibrary({
         event.preventDefault();
         _web_deliver_paste(stringToNewUTF8(text));
       }
+    });
+
+    // Browsers start audio paused until the player interacts with the page,
+    // and miniaudio only resumes it on a click or touch. Key presses count
+    // too, so the game has sound when played with only the keyboard.
+    const resumeAudio = () => {
+      const audio = window.miniaudio;
+      if (
+        audio &&
+        audio.devices.some(
+          (device) =>
+            device && device.webaudio && device.webaudio.state !== "running",
+        )
+      ) {
+        audio.unlock();
+      }
+    };
+    for (const type of ["keydown", "pointerdown", "touchend"]) {
+      document.addEventListener(type, resumeAudio, true);
+    }
+
+    // Whether the pointer is over the page, for the game's own cursor.
+    document.addEventListener("pointermove", () => {
+      platformerCursorOnPage = true;
+    });
+    document.documentElement.addEventListener("pointerleave", () => {
+      platformerCursorOnPage = false;
     });
 
     // Unsaved work in the editor: the browser asks before leaving.
@@ -68,6 +102,9 @@ addToLibrary({
       document.exitFullscreen().catch(() => {});
     }
   },
+
+  web_cursor_on_page__deps: ["$platformerCursorOnPage"],
+  web_cursor_on_page: () => (platformerCursorOnPage ? 1 : 0),
 
   web_set_unsaved__deps: ["$platformerUnsaved"],
   web_set_unsaved: (unsaved) => {

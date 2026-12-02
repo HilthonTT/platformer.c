@@ -36,6 +36,11 @@ void web_set_fullscreen(bool on);
    as the desktop game does with unsaved work in the editor. */
 void web_set_unsaved(bool unsaved);
 
+/* Whether the mouse pointer is over the page. raylib only learns this when
+   the pointer enters the page, which it never does if it was already there
+   when the page loaded. */
+bool web_cursor_on_page(void);
+
 /* Text pasted into the page since the last call, which the caller frees,
    or NULL if there is none. Browsers only hand a page the clipboard
    through a paste event, so this takes the place of GetClipboardText. */
