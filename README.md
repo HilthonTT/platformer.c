@@ -28,6 +28,8 @@ A 2D pixel-art platformer written in C11 with [raylib](https://www.raylib.com/).
 
 ## Download
 
+[Play it in your browser](https://hilthontt.github.io/platformer.c/play/), nothing to install. Your settings, progress, ghosts and own levels are kept in the browser.
+
 Prebuilt binaries for Windows (x86_64), Linux (x86_64) and macOS (Apple Silicon) are on the [releases page](https://github.com/HilthonTT/platformer.c/releases/latest). Unpack the archive and run `platformer` (`platformer.exe` on Windows). It needs nothing else: the art, sound and levels are built into the program, and it changes nothing on your system except its data folder (see [Playing](#playing)), which holds your settings, progress, ghosts and own levels.
 
 The binaries are built by GitHub Actions from the release tag and are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn the first time you run them. Each release lists SHA-256 checksums, and `gh attestation verify <file> --repo HilthonTT/platformer.c` checks that a file came from this repository's build.
@@ -52,7 +54,10 @@ make BUILD=release    # optimized build -> build/release/platformer
 make BUILD=sanitize   # ASan + UBSan build
 make run              # build and run
 make test             # build and run the unit tests
+make web              # browser build -> build/release-web/platformer.html
 ```
+
+`make web` needs [Emscripten](https://emscripten.org/docs/getting_started/downloads.html)'s `emcc` on the `PATH`. Browsers will not run it from a `file://` URL, so serve the folder, for example with `python3 -m http.server -d build/release-web`, and open `platformer.html`. In the browser there is no Quit, Ctrl+V pastes a level through the browser's paste event, and Fullscreen fills the screen with the page.
 
 Use `CC=clang` or `CC=gcc` to pick a compiler and `WERROR=1` to treat warnings as errors. Run `make clean` after switching compilers; `make distclean` also removes the downloaded raylib.
 
@@ -148,6 +153,7 @@ levels/         the built-in levels, embedded into the program at build time
 assets/         sprite sheets, UI images and sounds, also embedded
 tests/          unit tests for everything under src/ except the frontend
 tools/          the capture tool and scripts that record docs/
+web/            the page and browser glue for the web build
 docs/           the screenshots and GIFs in this README
 ```
 

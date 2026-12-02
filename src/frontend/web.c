@@ -1,0 +1,59 @@
+#include "web.h"
+
+#include <stdlib.h>
+
+#if WEB_BUILD
+#include <emscripten.h>
+
+/* web_init, web_persist, web_is_fullscreen, web_set_fullscreen and
+   web_set_unsaved are in web/library.js. */
+
+static bool storage_ready = false;
+static char *pasted = NULL;
+
+EMSCRIPTEN_KEEPALIVE void web_storage_ready(void) {
+  storage_ready = true;
+}
+
+bool web_storage_is_ready(void) {
+  return storage_ready;
+}
+
+EMSCRIPTEN_KEEPALIVE void web_deliver_paste(char *text) {
+  /* Only the latest paste is kept if several arrive in a frame. */
+  free(pasted);
+  pasted = text;
+}
+
+char *web_take_paste(void) {
+  char *text = pasted;
+  pasted = NULL;
+  return text;
+}
+#else
+void web_init(void) {
+}
+
+bool web_storage_is_ready(void) {
+  return true;
+}
+
+void web_persist(void) {
+}
+
+bool web_is_fullscreen(void) {
+  return false;
+}
+
+void web_set_fullscreen(bool on) {
+  (void)on;
+}
+
+void web_set_unsaved(bool unsaved) {
+  (void)unsaved;
+}
+
+char *web_take_paste(void) {
+  return NULL;
+}
+#endif

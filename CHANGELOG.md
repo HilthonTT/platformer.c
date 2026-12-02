@@ -7,6 +7,10 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 
 ### Added
 
+- Play in the browser: `make web` builds the game with Emscripten, and the
+  website serves it at `/play/`. Settings, progress, ghosts and your own
+  levels are kept in the browser's storage, and level files can be dropped
+  on the page or pasted with Ctrl+V.
 - Undo and redo in the level editor: Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z.
   A paint stroke, a resize or a theme change is one step.
 - Every level has a back layer of scenery behind the map: hills and

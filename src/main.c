@@ -8,6 +8,7 @@
 #include "settings.h"
 #include "textfile.h"
 #include "ui.h"
+#include "web.h"
 
 #include <ctype.h>
 #include <inttypes.h>
@@ -21,6 +22,10 @@
 #include "capture.h"
 #endif
 
+#if WEB_BUILD
+#include <emscripten.h>
+#endif
+
 enum {
   WINDOW_WIDTH = 1280,
   WINDOW_HEIGHT = 720,
@@ -30,7 +35,6 @@ enum {
 };
 
 static const float MESSAGE_DURATION = 2.5f;
-static const float CLOSE_ARMED_TIME = 4.0f;
 
 /* The program's state is large (two whole games), so it lives here rather
    than on the stack. */
@@ -42,7 +46,10 @@ void app_message(App *a, const char *text) {
 }
 
 static void data_dir(char *out, size_t size) {
-#if defined(_WIN32)
+#if WEB_BUILD
+  /* Mounted over the browser's storage by web_init. */
+  snprintf(out, size, "/platformer");
+#elif defined(_WIN32)
   const char *base = getenv("APPDATA");
   snprintf(out, size, "%s\\platformer", base != NULL ? base : ".");
 #else
@@ -96,14 +103,21 @@ void app_save_settings(App *a) {
       !textfile_write(a->settings_path, text)) {
     app_message(a, "Could not save settings");
   }
+  web_persist();
 }
 
 void app_apply_settings(App *a) {
   a->assets.volume = (float)a->settings.volume / (float)SETTINGS_VOLUME_MAX;
   input_set_bindings(&a->settings);
+#if WEB_BUILD
+  if (a->settings.fullscreen != web_is_fullscreen()) {
+    web_set_fullscreen(a->settings.fullscreen);
+  }
+#else
   if (a->settings.fullscreen != IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE)) {
     ToggleBorderlessWindowed();
   }
+#endif
 }
 
 /* ---- Custom levels ---- */
@@ -159,6 +173,7 @@ bool app_write_level(App *a, const char *path, const char *text) {
     app_message(a, "Could not save the level");
     return false;
   }
+  web_persist();
   return true;
 }
 
@@ -349,6 +364,7 @@ void app_save_ghost(App *a) {
     app_message(a, "Could not save the ghost");
     return;
   }
+  web_persist();
   a->ghost_best = a->ghost_run;
 }
 
@@ -363,6 +379,7 @@ void app_reset_progress(App *a) {
       remove(files.paths[i]);
     }
     UnloadDirectoryFiles(files);
+    web_persist();
   }
   app_message(a, "Progress reset");
 }
@@ -411,6 +428,7 @@ void app_save_progress(App *a) {
       !textfile_write(a->progress_path, out)) {
     app_message(a, "Could not save your progress");
   }
+  web_persist();
 }
 
 static void load_saved(App *a) {
@@ -483,23 +501,41 @@ static void handle_drops(App *a) {
     UnloadDroppedFiles(files);
   }
 
+  bool menu = a->screen != SCREEN_PLAY && a->screen != SCREEN_EDITOR;
+#if WEB_BUILD
+  /* The browser hands over pasted text through an event, a frame or so
+     after the keys. */
+  char *pasted = web_take_paste();
+  bool paste = pasted != NULL && menu;
+  const char *text = pasted;
+#else
   bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL) ||
               IsKeyDown(KEY_LEFT_SUPER) || IsKeyDown(KEY_RIGHT_SUPER);
-  if (ctrl && IsKeyPressed(KEY_V) && a->screen != SCREEN_PLAY &&
-      a->screen != SCREEN_EDITOR) {
-    const char *text = GetClipboardText();
+  bool paste = ctrl && IsKeyPressed(KEY_V) && menu;
+  const char *text = paste ? GetClipboardText() : NULL;
+#endif
+  if (paste) {
     static Level check;
     if (text == NULL || !level_parse(&check, text, NULL)) {
       app_message(a, "The clipboard does not hold a level");
       assets_play(&a->assets, SFX_ERROR);
-      return;
+    } else {
+      char saved[PATH_MAX_LEN];
+      bool kept = keep_level(a, text, check.title, saved, sizeof(saved),
+                             "Pasted level added to My levels");
+      app_play_text(a, text, kept ? saved : NULL);
     }
-
-    char saved[PATH_MAX_LEN];
-    bool kept = keep_level(a, text, check.title, saved, sizeof(saved),
-                           "Pasted level added to My levels");
-    app_play_text(a, text, kept ? saved : NULL);
   }
+#if WEB_BUILD
+  free(pasted);
+#endif
+}
+
+/* Whether there is unsaved work in the editor, which closing would lose. */
+static bool unsaved_work(const App *a) {
+  bool editing = a->screen == SCREEN_EDITOR ||
+                 (a->screen == SCREEN_PLAY && a->from_editor);
+  return editing && a->editor.dirty;
 }
 
 static void frame(App *a, bool capturing) {
@@ -575,12 +611,13 @@ static void frame(App *a, bool capturing) {
   EndDrawing();
 }
 
+#if !WEB_BUILD
+static const float CLOSE_ARMED_TIME = 4.0f;
+
 /* Whether the window may close. With unsaved work in the editor, the first
    request only warns; another within a few seconds closes. */
 static bool may_close(App *a) {
-  bool editing = a->screen == SCREEN_EDITOR ||
-                 (a->screen == SCREEN_PLAY && a->from_editor);
-  if (!editing || !a->editor.dirty || a->close_armed > 0) {
+  if (!unsaved_work(a) || a->close_armed > 0) {
     return true;
   }
 
@@ -589,6 +626,66 @@ static bool may_close(App *a) {
   assets_play(&a->assets, SFX_ERROR);
   return false;
 }
+#else
+/* raylib fits the canvas to the browser window without telling Emscripten's
+   GLFW, which goes on scaling mouse positions by the window size it last
+   knew: the size the game opened with. Passing every new size on keeps the
+   mouse under the pointer. */
+static void sync_window_size(void) {
+  static int synced_w = 0;
+  static int synced_h = 0;
+  int w = GetScreenWidth();
+  int h = GetScreenHeight();
+
+  if (w != synced_w || h != synced_h) {
+    SetWindowSize(w, h);
+    synced_w = w;
+    synced_h = h;
+  }
+}
+
+/* One frame of the browser build, which waits for the saved files to load
+   from the browser's storage before it starts. */
+static void web_frame(void *arg) {
+  static bool started = false;
+  static bool was_fullscreen = false;
+  static bool was_unsaved = false;
+  App *a = arg;
+
+  sync_window_size();
+
+  if (!started) {
+    if (!web_storage_is_ready()) {
+      BeginDrawing();
+      ClearBackground(BLACK);
+      EndDrawing();
+      return;
+    }
+
+    load_saved(a);
+    /* A page may only go fullscreen when the player asks. */
+    a->settings.fullscreen = false;
+    app_apply_settings(a);
+    started = true;
+  }
+
+  /* Escape leaves fullscreen without the game seeing it. */
+  bool fullscreen = web_is_fullscreen();
+  if (was_fullscreen && !fullscreen && a->settings.fullscreen) {
+    a->settings.fullscreen = false;
+  }
+  was_fullscreen = fullscreen;
+
+  bool unsaved = unsaved_work(a);
+  if (unsaved != was_unsaved) {
+    web_set_unsaved(unsaved);
+    was_unsaved = unsaved;
+  }
+
+  a->dt = fminf(GetFrameTime(), 0.1f);
+  frame(a, false);
+}
+#endif
 
 static void usage(void) {
   fprintf(stderr, "usage: platformer [LEVEL_NUMBER | LEVEL_FILE]\n");
@@ -714,7 +811,13 @@ int main(int argc, char **argv) {
   /* Recordings start from a fresh game and save nothing. */
   if (options.capture == NULL) {
     make_paths(&app);
+#if WEB_BUILD
+    /* The saved files load from the browser's storage once the game runs;
+       see web_frame. */
+    app.settings = settings_default();
+#else
     load_saved(&app);
+#endif
   } else {
     app.settings = settings_default();
   }
@@ -725,9 +828,12 @@ int main(int argc, char **argv) {
   SetWindowMinSize(MIN_WIDTH, MIN_HEIGHT);
   SetExitKey(KEY_NULL);
   HideCursor();
+#if !WEB_BUILD
+  /* In the browser, frames follow the display's own rate. */
   SetTargetFPS(GetMonitorRefreshRate(GetCurrentMonitor()) > 0
                    ? GetMonitorRefreshRate(GetCurrentMonitor())
                    : 60);
+#endif
 
   assets_load(&app.assets);
   app_apply_settings(&app);
@@ -747,6 +853,12 @@ int main(int argc, char **argv) {
   }
 #endif
 
+#if WEB_BUILD
+  /* The browser runs the frames; main returns, and the game keeps going. */
+  web_init();
+  emscripten_set_main_loop_arg(web_frame, &app, 0, true);
+  return EXIT_SUCCESS;
+#else
   /* raylib clears the close request every frame, so one that is refused
      is simply forgotten. */
   while (!app.quit && !(WindowShouldClose() && may_close(&app))) {
@@ -764,4 +876,5 @@ int main(int argc, char **argv) {
   CloseWindow();
   free(app.custom_text);
   return EXIT_SUCCESS;
+#endif
 }

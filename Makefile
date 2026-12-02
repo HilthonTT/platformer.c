@@ -8,15 +8,23 @@ CLANG_FORMAT ?= clang-format
 
 # Windows builds use MinGW-w64, natively (MSYS2) or as a cross compiler,
 # e.g. make CC=x86_64-w64-mingw32-gcc.
-ifneq ($(findstring mingw,$(shell $(CC) -dumpmachine 2>/dev/null)),)
+CC_MACHINE := $(shell $(CC) -dumpmachine 2>/dev/null)
+ifneq ($(findstring mingw,$(CC_MACHINE)),)
   WINDOWS := 1
   EXE     := .exe
+endif
+
+# The web build uses Emscripten (make web, or CC=emcc) and produces
+# platformer.html with its .js and .wasm files.
+ifneq ($(findstring emscripten,$(CC_MACHINE)),)
+  WEB := 1
+  EXE := .html
 endif
 
 SRC_DIR   := src
 TEST_DIR  := tests
 FRONT_DIR := $(SRC_DIR)/frontend
-BUILD_DIR := build/$(BUILD)$(if $(filter 1,$(CAPTURE)),-capture)$(if $(WINDOWS),-windows)
+BUILD_DIR := build/$(BUILD)$(if $(filter 1,$(CAPTURE)),-capture)$(if $(WINDOWS),-windows)$(if $(WEB),-web)
 GEN_DIR   := $(BUILD_DIR)/gen
 
 # Everything under src/ except main.c and src/frontend/ is plain C without
@@ -58,12 +66,19 @@ else
   $(error Unknown BUILD '$(BUILD)', expected debug, release or sanitize)
 endif
 
+ifeq ($(WEB)$(BUILD),1sanitize)
+  $(error The web build has no sanitize mode)
+endif
+ifeq ($(WEB)$(CAPTURE),11)
+  $(error The web build has no capture mode)
+endif
+
 RAYLIB_VERSION := 5.5
-RAYLIB_DIR     := build/deps/raylib-$(RAYLIB_VERSION)$(if $(WINDOWS),-windows)
+RAYLIB_DIR     := build/deps/raylib-$(RAYLIB_VERSION)$(if $(WINDOWS),-windows)$(if $(WEB),-web)
 RAYLIB_URL     := https://github.com/raysan5/raylib/archive/refs/tags/$(RAYLIB_VERSION).tar.gz
 UNAME_S        := $(shell uname -s)
 
-ifeq ($(if $(WINDOWS),,$(shell pkg-config --exists raylib 2>/dev/null && echo yes)),yes)
+ifeq ($(if $(WINDOWS)$(WEB),,$(shell pkg-config --exists raylib 2>/dev/null && echo yes)),yes)
   RAYLIB_CFLAGS := $(shell pkg-config --cflags raylib)
   RAYLIB_LIBS   := $(shell pkg-config --libs raylib)
   RAYLIB_DEP    :=
@@ -72,7 +87,9 @@ else
   RAYLIB_CFLAGS := -isystem $(RAYLIB_DIR)/src
   RAYLIB_DEP    := $(RAYLIB_DIR)/src/libraylib.a
   RAYLIB_HEADER := $(RAYLIB_DIR)/src/raylib.h
-  ifdef WINDOWS
+  ifdef WEB
+    RAYLIB_LIBS := $(RAYLIB_DEP)
+  else ifdef WINDOWS
     RAYLIB_LIBS := $(RAYLIB_DEP) -lopengl32 -lgdi32 -lwinmm
   else ifeq ($(UNAME_S),Darwin)
     RAYLIB_LIBS := $(RAYLIB_DEP) -framework CoreVideo -framework IOKit \
@@ -91,18 +108,39 @@ ifdef WINDOWS
   endif
 endif
 
+# The page comes from web/shell.html and the browser glue from
+# web/library.js. The assets and levels are compiled in, and saved files go
+# to IndexedDB (IDBFS).
+WEB_FILES := web/shell.html web/library.js
+ifdef WEB
+  LDFLAGS += -sUSE_GLFW=3 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 \
+             -sENVIRONMENT=web -lidbfs.js \
+             -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_web_deliver_paste,_web_storage_ready \
+             --js-library web/library.js --shell-file web/shell.html
+  # emcc optimizes the JavaScript at link time, and without an -O flag
+  # there it ships the unoptimized runtime with its debug checks.
+  ifeq ($(BUILD),release)
+    LDFLAGS += -O2
+  endif
+endif
+
 ifeq ($(WERROR),1)
   CFLAGS += -Werror
 endif
 
 FORMAT_FILES := $(shell find $(SRC_DIR) $(TEST_DIR) tools -name '*.[ch]' 2>/dev/null)
 
-.PHONY: all run test media social-preview site format format-check tidy install uninstall clean distclean help raylib
+.PHONY: all run test web media social-preview site format format-check tidy install uninstall clean distclean help raylib
 
 all: $(BIN)
 
-$(BIN): $(OBJS) $(RAYLIB_DEP)
+$(BIN): $(OBJS) $(RAYLIB_DEP) $(if $(WEB),$(WEB_FILES))
 	$(CC) $(LDFLAGS) $(OBJS) $(RAYLIB_LIBS) $(LDLIBS) -o $@
+
+# Builds the game for browsers into build/release-web. Needs Emscripten's
+# emcc on the PATH.
+web:
+	$(MAKE) CC=emcc BUILD=release
 
 ASSETS      := $(sort $(wildcard assets/sprites/*.png assets/ui/*.png \
                  assets/sounds/*.ogg assets/sounds/*.mp3))
@@ -156,7 +194,8 @@ $(RAYLIB_DIR)/src/raylib.h:
 	@touch $@
 
 $(RAYLIB_DIR)/src/libraylib.a: | $(RAYLIB_DIR)/src/raylib.h
-	$(MAKE) -C $(RAYLIB_DIR)/src MAKEFLAGS= CC=$(CC) PLATFORM=PLATFORM_DESKTOP \
+	$(MAKE) -C $(RAYLIB_DIR)/src MAKEFLAGS= CC=$(CC) \
+		PLATFORM=$(if $(WEB),PLATFORM_WEB AR=emar,PLATFORM_DESKTOP) \
 		RAYLIB_BUILD_MODE=RELEASE \
 		$(if $(WINDOWS),OS=Windows_NT PLATFORM_SHELL=sh AR=$(patsubst %gcc,%ar,$(patsubst %gcc.exe,%ar.exe,$(CC))))
 
@@ -197,8 +236,12 @@ social-preview: $(SOCIAL_OBJS) $(RAYLIB_DEP)
 	./$(SOCIAL_BIN) docs/social_preview.png
 
 # Assembles the GitHub Pages site in build/site from site/, the sprite and UI
-# images it draws with, and the screenshots and GIFs in docs/.
+# images it draws with, and the screenshots and GIFs in docs/. If make web
+# has been run, the game itself goes in play/.
 SITE_DIR := build/site
+WEB_OUT  := build/release-web/$(TARGET)
+# Tags the web build's file addresses, so each deploy bypasses old caches.
+SITE_BUILD := $(or $(shell git rev-parse --short HEAD 2>/dev/null),$(shell date +%s))
 
 site:
 	rm -rf $(SITE_DIR)
@@ -206,6 +249,19 @@ site:
 	cp -r site/. $(SITE_DIR)/
 	cp -r assets/sprites assets/ui $(SITE_DIR)/assets/
 	cp docs/*.png docs/*.gif $(SITE_DIR)/media/
+	@set -e; if [ -f $(WEB_OUT).html ]; then \
+	  mkdir -p $(SITE_DIR)/play; \
+	  sed -E -e 's/__PLATFORMER_BUILD__/$(SITE_BUILD)/' \
+	      -e 's/src="?$(TARGET)\.js"?/src="$(TARGET).js?v=$(SITE_BUILD)"/' \
+	      $(WEB_OUT).html > $(SITE_DIR)/play/index.html; \
+	  if ! grep -q 'src="$(TARGET).js?v=$(SITE_BUILD)"' $(SITE_DIR)/play/index.html || \
+	     ! grep -q '"$(SITE_BUILD)"' $(SITE_DIR)/play/index.html; then \
+	    echo "make site: could not stamp the build into play/index.html" >&2; \
+	    exit 1; \
+	  fi; \
+	  cp $(WEB_OUT).js $(WEB_OUT).wasm $(SITE_DIR)/play/; \
+	  echo "included the web build in play/ as version $(SITE_BUILD)"; \
+	fi
 
 format:
 	$(CLANG_FORMAT) -i $(FORMAT_FILES)
@@ -231,7 +287,7 @@ distclean:
 	rm -rf build
 
 help:
-	@echo "Targets: all run test media social-preview site raylib format format-check tidy install uninstall clean distclean help"
+	@echo "Targets: all run test web media social-preview site raylib format format-check tidy install uninstall clean distclean help"
 	@echo "Variables: BUILD=debug|release|sanitize CC=<compiler> WERROR=1 PREFIX=<path> CAPTURE=1"
 
 -include $(DEPS)

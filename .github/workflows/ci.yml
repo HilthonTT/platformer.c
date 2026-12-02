@@ -66,6 +66,16 @@ jobs:
       - name: Test
         run: make CC=gcc BUILD=${{ matrix.build }} WERROR=1 test
 
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 4.0.10
+      - name: Build for browsers
+        run: make web WERROR=1
+
   format:
     # Pinned: clang-format output differs between major versions.
     runs-on: ubuntu-24.04

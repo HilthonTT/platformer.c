@@ -8,6 +8,7 @@
 #include "render.h"
 #include "textfile.h"
 #include "ui.h"
+#include "web.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -72,7 +73,8 @@ static void draw_footer(const App *app, const Prompt *prompts,
 
 static const char *const MENU_ITEMS[] = {"Play", "Levels", "My levels",
                                          "Settings", "Quit"};
-enum { MENU_COUNT = 5 };
+/* A page cannot close its own tab, so the browser build has no Quit. */
+enum { MENU_COUNT = WEB_BUILD ? 4 : 5 };
 
 static Rectangle menu_button(const App *app, int i) {
   return (Rectangle){center_x(app) - BUTTON_WIDTH / 2,
