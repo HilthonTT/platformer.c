@@ -32,6 +32,14 @@ bool web_is_fullscreen(void);
 /* Shows the page fullscreen, or leaves fullscreen. */
 void web_set_fullscreen(bool on);
 
+/* Whether the browser refused a request to go fullscreen since the last
+   call. */
+bool web_fullscreen_refused(void);
+
+/* Whether the player is typing text, so the page lets through keys it
+   would otherwise keep from the browser. */
+void web_set_typing(bool typing);
+
 /* Whether the browser should warn before the page is closed or reloaded,
    as the desktop game does with unsaved work in the editor. */
 void web_set_unsaved(bool unsaved);

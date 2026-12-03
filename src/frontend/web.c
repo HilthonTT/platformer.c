@@ -6,7 +6,8 @@
 #include <emscripten.h>
 
 /* web_init, web_persist, web_is_fullscreen, web_set_fullscreen,
-   web_set_unsaved and web_cursor_on_page are in web/library.js. */
+   web_fullscreen_refused, web_set_typing, web_set_unsaved and
+   web_cursor_on_page are in web/library.js. */
 
 static bool storage_ready = false;
 static char *pasted = NULL;
@@ -47,6 +48,14 @@ bool web_is_fullscreen(void) {
 
 void web_set_fullscreen(bool on) {
   (void)on;
+}
+
+bool web_fullscreen_refused(void) {
+  return false;
+}
+
+void web_set_typing(bool typing) {
+  (void)typing;
 }
 
 void web_set_unsaved(bool unsaved) {

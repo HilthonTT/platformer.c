@@ -79,7 +79,9 @@ void ui_text_centered(const char *text, float cx, float y, int size,
 }
 
 void ui_format_time(char *out, int size, float seconds) {
-  int hundredths = (int)(seconds * 100.0f);
+  /* Rounded, so a run shows the same time here as its record in
+     milliseconds does. */
+  int hundredths = (int)lroundf(seconds * 100.0f);
   snprintf(out, (size_t)size, "%d:%02d.%02d", hundredths / 6000,
            hundredths / 100 % 60, hundredths % 100);
 }

@@ -46,12 +46,14 @@
     // Keys the game uses that browsers would otherwise act on: fullscreen
     // (F11, which the game toggles itself), quick find (/ and ' in Firefox)
     // and the editor's Ctrl+S, Ctrl+Z, Ctrl+Y and Ctrl+W. Some browsers
-    // close the tab on Ctrl+W whatever the page does.
+    // close the tab on Ctrl+W whatever the page does. While a title is
+    // typed / and ' go through, since a cancelled key types nothing.
     window.addEventListener('keydown', (event) => {
       const ctrl = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       if (event.key === 'F11' ||
-          (!ctrl && (event.key === '/' || event.key === "'")) ||
+          (!ctrl && !window.platformerTyping &&
+           (event.key === '/' || event.key === "'")) ||
           (ctrl && ['s', 'z', 'y', 'w'].includes(key))) {
         event.preventDefault();
       }

@@ -4,6 +4,12 @@
 addToLibrary({
   $platformerUnsaved: false,
   $platformerCursorOnPage: false,
+  // Set when the saved files could not be loaded. Writing the data folder
+  // back would then delete them from the browser's storage, so nothing is
+  // written for the rest of the session.
+  $platformerNoSave: false,
+  // Set when the browser refused to go fullscreen, until the game asks.
+  $platformerFullscreenRefused: false,
 
   web_init__deps: [
     "$FS",
@@ -11,6 +17,7 @@ addToLibrary({
     "$stringToNewUTF8",
     "$platformerUnsaved",
     "$platformerCursorOnPage",
+    "$platformerNoSave",
   ],
   web_init: () => {
     // The data folder lives in IndexedDB, so progress, settings, ghosts and
@@ -22,11 +29,13 @@ addToLibrary({
       FS.syncfs(true, (err) => {
         if (err) {
           console.warn("platformer: could not load browser storage", err);
+          platformerNoSave = true;
         }
         _web_storage_ready();
       });
     } catch (err) {
       console.warn("platformer: browser storage is unavailable", err);
+      platformerNoSave = true;
       _web_storage_ready();
     }
 
@@ -78,8 +87,11 @@ addToLibrary({
     });
   },
 
-  web_persist__deps: ["$FS"],
+  web_persist__deps: ["$FS", "$platformerNoSave"],
   web_persist: () => {
+    if (platformerNoSave) {
+      return;
+    }
     FS.syncfs(false, (err) => {
       if (err) {
         console.warn("platformer: could not save to browser storage", err);
@@ -92,15 +104,32 @@ addToLibrary({
   // The whole page goes fullscreen, and the game fits its canvas to the
   // window as it does to any other size. Browsers allow this only just
   // after a key press or click, which is when the game asks.
+  web_set_fullscreen__deps: ["$platformerFullscreenRefused"],
   web_set_fullscreen: (on) => {
     if (on && !document.fullscreenElement) {
       const page = document.documentElement;
       if (page.requestFullscreen) {
-        page.requestFullscreen().catch(() => {});
+        page.requestFullscreen().catch(() => {
+          platformerFullscreenRefused = true;
+        });
+      } else {
+        platformerFullscreenRefused = true;
       }
     } else if (!on && document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
     }
+  },
+
+  web_fullscreen_refused__deps: ["$platformerFullscreenRefused"],
+  web_fullscreen_refused: () => {
+    const refused = platformerFullscreenRefused;
+    platformerFullscreenRefused = false;
+    return refused ? 1 : 0;
+  },
+
+  // The page reads this to let / and ' through while a title is typed.
+  web_set_typing: (typing) => {
+    window.platformerTyping = !!typing;
   },
 
   web_cursor_on_page__deps: ["$platformerCursorOnPage"],

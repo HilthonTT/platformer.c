@@ -652,6 +652,7 @@ static void web_frame(void *arg) {
   static bool started = false;
   static bool was_fullscreen = false;
   static bool was_unsaved = false;
+  static bool was_typing = false;
   App *a = arg;
 
   sync_window_size();
@@ -677,6 +678,16 @@ static void web_frame(void *arg) {
     a->settings.fullscreen = false;
   }
   was_fullscreen = fullscreen;
+  /* Nor does the setting stay on when the browser says no. */
+  if (web_fullscreen_refused()) {
+    a->settings.fullscreen = false;
+  }
+
+  bool typing = a->screen == SCREEN_EDITOR && a->editor.naming;
+  if (typing != was_typing) {
+    web_set_typing(typing);
+    was_typing = typing;
+  }
 
   bool unsaved = unsaved_work(a);
   if (unsaved != was_unsaved) {

@@ -54,6 +54,9 @@ static MsfGifState gif;
 static int gif_frames;
 static int gif_every = 1;
 static int gif_tick;
+/* The gif's size, set from its first frame; later frames are scaled to it. */
+static int gif_width;
+static int gif_height;
 
 typedef struct {
   const char *name;
@@ -112,11 +115,25 @@ bool capture_start(const char *script_path, CaptureHandler on_command) {
     }
   }
 
+  if (*p != '\0') {
+    fprintf(stderr, "capture: %s has more than %d lines\n", script_path,
+            MAX_LINES);
+    UnloadFileText(script);
+    script = NULL;
+    return false;
+  }
+
   return true;
 }
 
 static void finish_gif(void) {
   if (!recording) {
+    return;
+  }
+
+  recording = false;
+  if (gif_frames == 0) {
+    fprintf(stderr, "capture: no frames for %s\n", gif_path);
     return;
   }
 
@@ -129,7 +146,6 @@ static void finish_gif(void) {
   }
 
   msf_gif_free(result);
-  recording = false;
 }
 
 /* Runs one command. Returns false at a wait. */
@@ -155,6 +171,10 @@ static bool run_line(const char *line) {
 
     if (release_count < MAX_RELEASES) {
       releases[release_count++] = key;
+    } else {
+      /* No room to release it next frame: let it go now. */
+      fprintf(stderr, "capture: too many keys before a wait\n");
+      send(INPUT_KEY_UP, key, 0);
     }
   } else if (strcmp(cmd, "hold") == 0 && sscanf(line, " %*s %31s", arg) == 1) {
     send(INPUT_KEY_DOWN, key_code(arg), 0);
@@ -183,7 +203,7 @@ static bool run_line(const char *line) {
     gif_every = gif_every < 1 ? 1 : gif_every;
     gif_tick = 0;
     snprintf(gif_path, sizeof(gif_path), "%s", arg);
-    msf_gif_begin(&gif, GetScreenWidth(), GetScreenHeight());
+    /* Begun at the first frame, with the size the screen captures at. */
     recording = true;
     gif_frames = 0;
   } else if (strcmp(cmd, "end") == 0) {
@@ -257,6 +277,14 @@ void capture_frame(void) {
     int start = (gif_frames * gif_every * 100 + 15) / 30;
     int end = ((gif_frames + 1) * gif_every * 100 + 15) / 30;
     /* Pixel art has few colours, so 12 bits loses little and saves a lot. */
+    if (gif_frames == 0) {
+      gif_width = image.width;
+      gif_height = image.height;
+      msf_gif_begin(&gif, gif_width, gif_height);
+    } else if (image.width != gif_width || image.height != gif_height) {
+      /* The window was resized while recording. */
+      ImageResizeNN(&image, gif_width, gif_height);
+    }
     msf_gif_frame(&gif, image.data, end - start, 12, image.width * 4);
     gif_frames++;
   }

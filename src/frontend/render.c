@@ -1236,17 +1236,24 @@ static void draw_crusher_chain(const Assets *assets, const ThemeArt *art,
 /* Giant mushrooms stand on stems under the middle of their caps. */
 static void draw_stems(const Assets *assets, const ThemeArt *art,
                        const Game *game, int x0, int x1, int y0, int y1) {
-  for (int y = y0; y <= y1; y++) {
+  /* A stem hangs up to 16 tiles below its cap, so caps above the view
+     count too. */
+  for (int y = y0 - 16 > 0 ? y0 - 16 : 0; y <= y1; y++) {
     for (int x = x0 - 6; x <= x1 + 6; x++) {
       if (game_tile(game, x, y) != TILE_MUSHROOM ||
-          game_tile(game, x - 1, y) == TILE_MUSHROOM) {
+          (x > x0 - 6 && game_tile(game, x - 1, y) == TILE_MUSHROOM)) {
         continue;
+      }
+      /* A cap that starts left of the scan is found from its first cell. */
+      int start = x;
+      while (game_tile(game, start - 1, y) == TILE_MUSHROOM) {
+        start--;
       }
       int end = x;
       while (game_tile(game, end + 1, y) == TILE_MUSHROOM) {
         end++;
       }
-      int sx = (x + end) / 2;
+      int sx = (start + end) / 2;
       int sy = y + 1;
       while (sy < game->level.height && sy - y < 16 &&
              !tile_is_solid(game_tile(game, sx, sy)) &&

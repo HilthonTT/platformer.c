@@ -396,6 +396,13 @@ static void paint(App *app, int x, int y, char c) {
     return;
   }
 
+  /* A whole stroke is undone at once. Saved before the old start is
+     cleared, so undo brings it back. */
+  if (!e->stroke) {
+    push_undo(e);
+    e->stroke = true;
+  }
+
   /* One start: painting it moves it. */
   if (c == 'P') {
     for (int yy = 0; yy < e->height; yy++) {
@@ -407,12 +414,6 @@ static void paint(App *app, int x, int y, char c) {
     }
   }
 
-  /* A whole stroke is undone at once. */
-  if (!e->stroke) {
-    push_undo(e);
-    e->stroke = true;
-  }
-
   e->cells[y][x] = c;
   e->dirty = true;
   e->quit_armed = false;
@@ -421,8 +422,18 @@ static void paint(App *app, int x, int y, char c) {
 
 static void resize(App *app, int dw, int dh) {
   Editor *e = &app->editor;
+  /* Steps stop at the limits, so any width can reach them. */
   int w = e->width + dw;
   int h = e->height + dh;
+  if (dw != 0 && e->width >= EDITOR_MIN_WIDTH && e->width <= LEVEL_MAX_WIDTH) {
+    w = w < EDITOR_MIN_WIDTH  ? EDITOR_MIN_WIDTH
+        : w > LEVEL_MAX_WIDTH ? LEVEL_MAX_WIDTH
+                              : w;
+  }
+  if (w == e->width && h == e->height) {
+    assets_play(&app->assets, SFX_ERROR);
+    return;
+  }
   if (w < EDITOR_MIN_WIDTH || w > LEVEL_MAX_WIDTH || h < EDITOR_MIN_HEIGHT ||
       h > LEVEL_MAX_HEIGHT) {
     assets_play(&app->assets, SFX_ERROR);
@@ -456,6 +467,7 @@ static void resize(App *app, int dw, int dh) {
   e->cursor_x = e->cursor_x >= w ? w - 1 : e->cursor_x;
   e->cursor_y = e->cursor_y < 0 ? 0 : e->cursor_y >= h ? h - 1 : e->cursor_y;
   e->dirty = true;
+  e->quit_armed = false;
   e->preview_stale = true;
   assets_play(&app->assets, SFX_TOGGLE);
 }
@@ -557,6 +569,7 @@ static void menu_change(App *app, int item, int step) {
       e->brush = brush_count(e) - 1;
     }
     e->dirty = true;
+    e->quit_armed = false;
     e->preview_stale = true;
     assets_play(&app->assets, SFX_TOGGLE);
     break;
@@ -608,12 +621,14 @@ static void update_naming(App *app) {
       e->title[len++] = (char)c;
       e->title[len] = '\0';
       e->dirty = true;
+      e->quit_armed = false;
     }
   }
   if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) &&
       len > 0) {
     e->title[--len] = '\0';
     e->dirty = true;
+    e->quit_armed = false;
   }
   if (IsKeyPressed(KEY_ESCAPE) ||
       input_button_pressed(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) {

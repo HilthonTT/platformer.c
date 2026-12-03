@@ -129,6 +129,9 @@ typedef struct {
   /* Waiting for a key or button to bind on the controls screen. */
   bool controls_waiting;
   int custom_cursor;
+  /* The first row shown on My levels; it moves only to keep the cursor in
+     view. */
+  int custom_first;
   /* Settings' "Reset progress" asks again before it clears anything. */
   bool reset_armed;
   /* Seconds left in which a second request to close the window quits even

@@ -113,6 +113,7 @@ static void menu_choose(App *app, int item) {
   case 2:
     app_scan_custom(app);
     app->custom_cursor = 0;
+    app->custom_first = 0;
     app->screen = SCREEN_CUSTOM;
     break;
   case 3:
@@ -573,6 +574,10 @@ static void update_settings(App *app) {
       }
       if (ui_clicked(app, r)) {
         app->settings_cursor = i;
+        /* Clicking another row takes back the first press of Reset. */
+        if (i != before) {
+          app->reset_armed = false;
+        }
         click_setting(app, i, r);
         return;
       }
@@ -911,14 +916,21 @@ static int custom_visible(void) {
   return (int)((CONTENT_BOTTOM - CONTENT_TOP - 40) / 62.0f);
 }
 
+/* The first row shown: the scroll stays put until the cursor leaves the
+   rows in view, so hovering a row does not move the list under the mouse. */
 static int custom_scroll(const App *app) {
   int visible = custom_visible();
-  int first = app->custom_cursor - visible + 1;
-  int max = custom_rows(app) - visible;
-  if (first < 0) {
-    first = 0;
+  int first = app->custom_first;
+  if (app->custom_cursor < first) {
+    first = app->custom_cursor;
+  } else if (app->custom_cursor >= first + visible) {
+    first = app->custom_cursor - visible + 1;
   }
-  return first > max && max >= 0 ? max : first;
+  int max = custom_rows(app) - visible;
+  if (first > max) {
+    first = max;
+  }
+  return first < 0 ? 0 : first;
 }
 
 static Rectangle custom_row(const App *app, int i) {
@@ -957,6 +969,7 @@ static void choose_custom(App *app, int i, bool edit) {
 
 static void update_custom(App *app) {
   move_cursor(app, &app->custom_cursor, custom_rows(app));
+  app->custom_first = custom_scroll(app);
 
   for (int i = 0; i < custom_rows(app); i++) {
     Rectangle r = custom_row(app, i);
@@ -979,6 +992,7 @@ static void update_custom(App *app) {
     app->custom_cursor = c < 0                   ? 0
                          : c >= custom_rows(app) ? custom_rows(app) - 1
                                                  : c;
+    app->custom_first = custom_scroll(app);
   }
 
   if (input_pressed(ACTION_CONFIRM)) {

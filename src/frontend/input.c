@@ -10,8 +10,8 @@ static const float STICK_DEADZONE = 0.5f;
 static const float REPEAT_DELAY = 0.35f;
 static const float REPEAT_RATE = 0.09f;
 
-/* Stick directions held this frame and last frame, and how long each has
-   been held, so the stick works like a d-pad in menus. */
+/* Stick directions held this frame and last frame, and how long each
+   direction has been held on the stick or d-pad, so both repeat in menus. */
 static bool stick_now[4];
 static bool stick_before[4];
 static float stick_held[4];
@@ -108,6 +108,12 @@ void input_update(float dt) {
                   x < -STICK_DEADZONE, x > STICK_DEADZONE};
   // clang-format on
 
+  /* The d-pad repeats in menus like the stick; raylib only reports its
+     presses. */
+  static const int DPAD[4] = {
+      GAMEPAD_BUTTON_LEFT_FACE_UP, GAMEPAD_BUTTON_LEFT_FACE_DOWN,
+      GAMEPAD_BUTTON_LEFT_FACE_LEFT, GAMEPAD_BUTTON_LEFT_FACE_RIGHT};
+
   if (touched) {
     gamepad_active = true;
   } else if (GetKeyPressed() != 0 || GetMouseDelta().x != 0 ||
@@ -119,7 +125,8 @@ void input_update(float dt) {
     stick_before[i] = stick_now[i];
     stick_now[i] = held[i];
     stick_repeat[i] = false;
-    if (held[i]) {
+    if (held[i] ||
+        (IsGamepadAvailable(pad) && IsGamepadButtonDown(pad, DPAD[i]))) {
       float before = stick_held[i];
       stick_held[i] += dt;
       if (before >= REPEAT_DELAY &&
