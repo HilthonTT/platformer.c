@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <string.h>
 
 static const float T = (float)TILE_SIZE;
 
@@ -1463,6 +1464,95 @@ static void draw_shadow(float cx, float bottom, float w) {
   DrawEllipse((int)cx, (int)bottom, w / 2, 2, (Color){20, 14, 30, 50});
 }
 
+/* ---- Turrets and shots, drawn pixel by pixel: no sprite sheet has them ----
+ */
+
+typedef struct {
+  char c;
+  Color color;
+} PixelInk;
+
+/* Draws rows of pixel art with the top-left at (x, y), mirrored if flip,
+   each pixel scale wide and scale * sy tall: sy below 1 flattens it towards
+   its bottom row. */
+static void draw_pixels(const char *const *rows, int count, float x, float y,
+                        bool flip, float scale, float sy, const PixelInk *inks,
+                        int ink_count) {
+  int width = (int)strlen(rows[0]);
+  float h = scale * sy;
+  float top = y + (float)count * (scale - h);
+  for (int r = 0; r < count; r++) {
+    for (int c = 0; c < width; c++) {
+      char ch = rows[r][c];
+      for (int i = 0; i < ink_count; i++) {
+        if (inks[i].c == ch) {
+          float px = x + (float)(flip ? width - 1 - c : c) * scale;
+          DrawRectangleRec((Rectangle){px, top + (float)r * h, scale, h},
+                           inks[i].color);
+          break;
+        }
+      }
+    }
+  }
+}
+
+/* A turret facing right: a dome with an eye on a base, its barrel at row
+   4. */
+static const char *const TURRET_ART[] = {
+    "....oooooo........", "...oWLLLLLo.......", "..oLLMMMMMMoooooo.",
+    "..oLMMEEMMMLLLLLLo", "..oMMEEEEMMMMMMMMo", "..oMMMEEMMMSSSSSSo",
+    "..oMMMMMMMMoooooo.", "..oSMMMMMMSo......", "...oSSSSSSo.......",
+    "..oooooooooo......", ".oLLLLLLLLLLo.....", ".oMMMMMMMMMMo.....",
+    ".oSSSSSSSSSSo.....", ".oooooooooooo.....",
+};
+
+enum { TURRET_ROWS = (int)(sizeof(TURRET_ART) / sizeof(TURRET_ART[0])) };
+
+/* glow is 0 for a resting turret's dim eye, up to 1 just before it
+   fires. */
+static void draw_turret(float x, float y, bool flip, float scale, float sy,
+                        float glow, unsigned char alpha) {
+  Color eye = {(unsigned char)(150 + 105 * glow),
+               (unsigned char)(50 + 60 * glow), (unsigned char)(60 + 10 * glow),
+               alpha};
+  if (glow > 0.8f) {
+    eye = (Color){255, 240, 200, alpha};
+  }
+  const PixelInk inks[] = {
+      {'o', {67, 74, 95, alpha}},    {'W', {255, 255, 255, alpha}},
+      {'L', {220, 225, 231, alpha}}, {'M', {149, 154, 177, alpha}},
+      {'S', {116, 122, 144, alpha}}, {'E', eye},
+  };
+  draw_pixels(TURRET_ART, TURRET_ROWS, x, y, flip, scale, sy, inks,
+              (int)(sizeof(inks) / sizeof(inks[0])));
+}
+
+void render_turret_icon(float x, float y, float scale, unsigned char alpha) {
+  draw_turret(floorf(x), floorf(y) + (T - (float)TURRET_ROWS) * scale, false,
+              scale, 1, 0, alpha);
+}
+
+static const char *const SHOT_ART[] = {
+    "..oooo..", ".oKKLWo.", "oKKKKLLo", "oKKKKKLo",
+    "oKKKKKKo", "oSKKKKKo", ".oSSKKo.", "..oooo..",
+};
+
+static void draw_shot(const Entity *e) {
+  /* A short fading trail behind it. */
+  for (int i = 1; i <= 2; i++) {
+    float tx = e->x - (float)(e->dir * i * 4) + 2;
+    DrawRectangleRec((Rectangle){floorf(tx), floorf(e->y) + 2, 4, 4},
+                     (Color){220, 225, 231, (unsigned char)(120 / i)});
+  }
+  const PixelInk inks[] = {
+      {'o', {38, 40, 56, 255}},    {'K', {90, 96, 120, 255}},
+      {'L', {170, 176, 196, 255}}, {'W', {255, 255, 255, 255}},
+      {'S', {67, 74, 95, 255}},
+  };
+  draw_pixels(SHOT_ART, 8, floorf(e->x), floorf(e->y), e->dir < 0, 1, 1, inks,
+              (int)(sizeof(inks) / sizeof(inks[0])));
+}
+
 static void draw_entity(const Assets *assets, const ThemeArt *art,
                         const Game *game, const Entity *e, float time) {
   float bob = floorf(sinf(time * 3.0f + (float)e->tx) * 1.5f);
@@ -1470,6 +1560,23 @@ static void draw_entity(const Assets *assets, const ThemeArt *art,
   float ty = (float)e->ty * T;
 
   switch (e->type) {
+  case ENT_TURRET: {
+    /* Glowing up to firing, with a shiver at the end; flattened when
+       stomped. */
+    float glow =
+        e->index == 1 ? 1.0f - fmaxf(0, e->timer) / GAME_TURRET_WARN : 0;
+    float shiver = glow > 0.6f ? floorf(sinf(time * 50.0f) + 0.5f) : 0;
+    float bottom = (float)e->ty * T + T;
+    if (!e->dying) {
+      draw_shadow(e->x + e->w / 2, bottom, e->w);
+    }
+    draw_turret((float)e->tx * T + shiver, bottom - (float)TURRET_ROWS,
+                e->dir < 0, 1, e->dying ? 0.45f : 1, glow, 255);
+    break;
+  }
+  case ENT_SHOT:
+    draw_shot(e);
+    break;
   case ENT_COIN:
     assets_draw(assets, SHEET_TILES,
                 frame(time + (float)e->tx * 0.1f, 5, 4) == 3 ? SPRITE_COIN_EDGE

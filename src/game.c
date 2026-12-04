@@ -53,6 +53,15 @@ static const float CRUSHER_RISE = 35.0f;
 static const float CRUSHER_WAIT = 0.9f;
 static const float CRUSHER_SIGHT = 9.0f * (float)TILE_SIZE;
 static const float LEVER_TIME = 0.18f;
+/* A turret fires at a player within this far along its row, after glowing
+   for GAME_TURRET_WARN seconds, then waits TURRET_RELOAD. */
+static const float TURRET_RANGE = 10.0f * (float)TILE_SIZE;
+static const float TURRET_ROW = 1.5f * (float)TILE_SIZE;
+static const float TURRET_RELOAD = 2.0f;
+/* Slower than the player runs, so a shot can be outrun or jumped. */
+static const float SHOT_SPEED = 80.0f;
+static const float SHOT_RANGE = 16.0f * (float)TILE_SIZE;
+static const int SHOT_SIZE = 8;
 
 /* A crusher's index. */
 enum {
@@ -209,6 +218,14 @@ static void spawn_entity(Game *game, const Spawn *spawn, int *gem_slot) {
     break;
   case ENT_BUTTON:
     e.x = tx + 3, e.y = ty + 12, e.w = 12, e.h = 6;
+    break;
+  case ENT_TURRET:
+    e.x = tx + 2, e.y = ty + 5, e.w = 14, e.h = 13;
+    /* Ready to fire as soon as the player is in range, after a moment. */
+    e.timer = 0.5f;
+    break;
+  case ENT_SHOT:
+    e.x = tx, e.y = ty, e.w = (float)SHOT_SIZE, e.h = (float)SHOT_SIZE;
     break;
   }
 
@@ -877,6 +894,99 @@ static void update_crusher(Game *game, Entity *e) {
   }
 }
 
+/* Fires a shot from turret t: reuses a spent shot's slot if there is one,
+   so a level's turrets can fire forever. */
+static void fire_shot(Game *game, const Entity *t) {
+  Entity *slot = NULL;
+  for (int i = 0; i < game->entity_count; i++) {
+    if (game->entities[i].type == ENT_SHOT && !game->entities[i].alive) {
+      slot = &game->entities[i];
+      break;
+    }
+  }
+  if (slot == NULL) {
+    if (game->entity_count >= GAME_MAX_ENTITIES) {
+      return;
+    }
+    slot = &game->entities[game->entity_count++];
+  }
+
+  float half = (float)SHOT_SIZE / 2;
+  float mx = t->dir > 0 ? t->x + t->w : t->x;
+  float my = t->y + 4;
+  *slot = (Entity){
+      .type = ENT_SHOT,
+      .alive = true,
+      .x = mx - half,
+      .y = my - half,
+      .w = (float)SHOT_SIZE,
+      .h = (float)SHOT_SIZE,
+      .vx = (float)t->dir * SHOT_SPEED,
+      .dir = t->dir,
+      .home_x = mx - half,
+      .home_y = my - half,
+      .tx = t->tx,
+      .ty = t->ty,
+  };
+  emit(game, EVENT_SHOOT, mx, my);
+}
+
+/* Whether nothing solid lies along row ty between columns a and b. */
+static bool clear_row(const Game *game, int ty, int a, int b) {
+  int from = a < b ? a : b;
+  int to = a < b ? b : a;
+  for (int tx = from + 1; tx < to; tx++) {
+    if (tile_is_solid(game_tile(game, tx, ty))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static void update_turret(Game *game, Entity *e) {
+  const Player *p = &game->player;
+  float px = p->x + PW / 2;
+  float py = p->y + PH / 2;
+  float ex = e->x + e->w / 2;
+  float ey = e->y + 4;
+  bool playing = game->status == GAME_PLAYING;
+  bool in_range = playing && fabsf(px - ex) < TURRET_RANGE &&
+                  fabsf(py - ey) < TURRET_ROW &&
+                  clear_row(game, tile_of(ey), tile_of(ex), tile_of(px));
+
+  if (e->index == 0) {
+    /* Turns to face the player while not about to fire. */
+    if (playing) {
+      e->dir = px < ex ? -1 : 1;
+    }
+    if (in_range && e->timer <= 0) {
+      e->index = 1;
+      e->timer = GAME_TURRET_WARN;
+      emit(game, EVENT_TURRET_WARN, ex, ey);
+    }
+  } else if (e->timer <= 0) {
+    /* It fires where it faced when it began to glow, even if the player
+       has since jumped over it. */
+    e->index = 0;
+    e->timer = TURRET_RELOAD;
+    fire_shot(game, e);
+  }
+}
+
+static void update_shot(Game *game, Entity *e) {
+  float step = e->vx * GAME_DT;
+  if (box_hits_tiles(game, e->x + step, e->y, e->w, e->h, false)) {
+    e->alive = false;
+    emit(game, EVENT_SHOT_BREAK, e->dir > 0 ? e->x + e->w : e->x,
+         e->y + e->h / 2);
+    return;
+  }
+  e->x += step;
+  if (fabsf(e->x - e->home_x) > SHOT_RANGE) {
+    e->alive = false;
+  }
+}
+
 static void update_entities(Game *game) {
   for (int i = 0; i < game->entity_count; i++) {
     Entity *e = &game->entities[i];
@@ -916,6 +1026,12 @@ static void update_entities(Game *game) {
       break;
     case ENT_CRUSHER:
       update_crusher(game, e);
+      break;
+    case ENT_TURRET:
+      update_turret(game, e);
+      break;
+    case ENT_SHOT:
+      update_shot(game, e);
       break;
     case ENT_BAT: {
       float step = BAT_SPEED * GAME_DT * (float)e->dir;
@@ -1080,9 +1196,22 @@ static void touch_entity(Game *game, Entity *e, float prev_bottom, bool falling,
   case ENT_CRUSHER:
     hurt(game, ex);
     break;
+  case ENT_SHOT:
+    /* A shot from above is stomped, popping it; from any side it hurts. */
+    if (falling && prev_bottom <= e->y + 4) {
+      e->alive = false;
+      p->y = e->y - PH;
+      bounce(game, input->jump ? STOMP_BOUNCE_HELD : STOMP_BOUNCE, input->jump);
+      score_stomp(game, SCORE_SHOT, ex, e->y);
+    } else {
+      e->alive = false;
+      hurt(game, ex);
+    }
+    break;
   case ENT_WALKER:
   case ENT_HOPPER:
   case ENT_BAT:
+  case ENT_TURRET:
     if (falling && prev_bottom <= e->y + 6) {
       e->dying = true;
       e->timer = DYING_TIME;

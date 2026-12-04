@@ -6,7 +6,7 @@ A 2D pixel-art platformer written in C11 with [raylib](https://www.raylib.com/).
 
 - 13 built-in levels across seven worlds: grassland, desert, snow, farm, candy, factory and castle.
 - Run, jump (hold for a higher jump), slide down walls and wall-jump up shafts, climb ladders, swim, and bounce on springs, enemies and moving platforms.
-- Enemies to stomp (walkers and bats) or avoid (spiky walkers and spike balls), plus spikes and bottomless pits. Stomps in a row without landing double the points each time: 100, 200, 400, up to 1600.
+- Enemies to stomp (walkers and bats) or avoid (spiky walkers and spike balls), turrets that fire slow shots you can jump or stomp, plus spikes and bottomless pits. Stomps in a row without landing double the points each time: 100, 200, 400, up to 1600.
 - Coins, coin boxes, food, hearts, and keys that open locked gates.
 - Three hidden gems in every level, checkpoints, and a level select that shows the gems you have found and your best time and score.
 - A gold, silver or bronze medal for your best time on every level: gold within the level's par time, silver within one and a half times it, bronze within twice it.
@@ -123,6 +123,7 @@ par: 30
 | `&`       | heart box              | `h`       | hopper (can be stomped)                  |
 |           |                        | `C`       | crusher: drops when you pass below, can be stood on |
 |           |                        | `l` `u`   | lever, button (scenery that reacts to touch) |
+|           |                        | `T`       | turret: faces you, glows, then fires along its row; stomp it or its shots |
 
 Moving platforms and spike balls turn around at walls and at `!`. A jump rises about 3 tiles and clears gaps of about 4 tiles. Holding toward a wall while falling slides down it, and jumping then pushes off. A wall jump has to push off the opposite wall to the last one until the player lands, so a shaft up to about 4 tiles wide can be climbed but a single wall cannot: next to one wall, a jump and a wall jump reach about 6 tiles.
 

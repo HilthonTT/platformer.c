@@ -21,6 +21,7 @@
      m  mushroom cap (one-way platform)    &  heart box
      C  crusher       h  hopper            W  big walker (two stomps)
      l  lever         u  button
+     T  turret: fires at the player along its row
      space or .  empty
 
    par, optional, is the time in seconds a finish earns a gold medal in.
@@ -103,6 +104,7 @@ typedef enum {
   SPAWN_BIG_WALKER,
   SPAWN_LEVER,
   SPAWN_BUTTON,
+  SPAWN_TURRET,
 } SpawnType;
 
 typedef struct {

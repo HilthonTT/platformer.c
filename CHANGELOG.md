@@ -12,6 +12,11 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
   you land, so shafts can be climbed but a single wall cannot.
 - Stomp combos: each enemy stomped before landing doubles the points
   (100, 200, 400, up to 16 times), with a rising sound and a combo popup.
+- Turrets (`T` in level files): they turn to face you and, when you are
+  in range along their row with nothing in the way, glow for half a second
+  and fire a slow shot. Jump it, outrun it, or stomp it for a bounce that
+  counts in a combo; turrets can be stomped too. Old Keep, Assembly Line,
+  Furnace Works and Shadow Spire have them.
 - A 13th level, Chimney Rise, built around wall jumps and stomp combos.
 - Medals: every level has a par time, and finishing within it earns gold,
   within one and a half times it silver, and within twice it bronze. The

@@ -126,7 +126,7 @@ static void test_format_round_trips(void) {
   EXPECT(level_parse(&original,
                      "title: Edges\npar: 12\n---\n"
                      "\n"
-                     "P  o   \n"
+                     "P  o T \n"
                      "\n"
                      "## ~~ D\n"
                      "#######\n",

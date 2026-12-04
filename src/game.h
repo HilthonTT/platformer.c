@@ -25,10 +25,14 @@ enum {
   SCORE_STOMP = 100,
   SCORE_BIG_STOMP = 250,
   SCORE_GEM = 500,
+  SCORE_SHOT = 50,
   /* Stomps in a row without landing double the points, up to this many
      times the first. */
   SCORE_COMBO_MAX = 16,
 };
+
+/* Seconds a turret glows before it fires. */
+#define GAME_TURRET_WARN 0.55f
 
 /* Seconds the game stays in GAME_DEAD before the player respawns. */
 #define GAME_RESPAWN_DELAY 1.25f
@@ -68,6 +72,12 @@ typedef enum {
   /* Scenery that flips or clicks when the player touches it. */
   ENT_LEVER,
   ENT_BUTTON,
+  /* Sits still, turns to face the player and, when they are in range along
+     its row, glows for a moment and fires a shot. It can be stomped. */
+  ENT_TURRET,
+  /* A turret's shot: flies straight until it hits a wall or goes far. It
+     hurts, but can be stomped from above. Not in level files. */
+  ENT_SHOT,
 } EntityType;
 
 typedef struct {
@@ -92,7 +102,8 @@ typedef struct {
   int tx;
   int ty;
   /* Gem slot, whether a checkpoint is the active one or a lever is pulled,
-     a crusher's state or a big walker's stomps left. */
+     a crusher's state, a big walker's stomps left or whether a turret is
+     about to fire. */
   int index;
   /* Whether the player overlapped it in the last step. */
   bool touching;
@@ -172,6 +183,12 @@ typedef enum {
   EVENT_HEART_BOX,
   /* The player pushed off a wall; x and y are on the wall. */
   EVENT_WALL_JUMP,
+  /* A turret started glowing, about to fire. */
+  EVENT_TURRET_WARN,
+  /* A turret fired; x and y are at its muzzle. */
+  EVENT_SHOOT,
+  /* A shot hit a wall and broke. */
+  EVENT_SHOT_BREAK,
 } EventType;
 
 typedef struct {

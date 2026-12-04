@@ -62,6 +62,9 @@ typedef enum {
   SFX_SPLASH,
   SFX_WIN,
   SFX_DOOR,
+  /* A turret winding up, and firing. */
+  SFX_TURRET_WARN,
+  SFX_SHOOT,
   /* Four footsteps, played in turn. */
   SFX_STEP,
   SFX_STEP_LAST = SFX_STEP + 3,

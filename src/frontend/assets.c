@@ -175,8 +175,13 @@ static void make_sounds(Assets *a) {
                              {0.24f, 0.45f, 400, 90, WAVE_SQUARE, 0.5f});
   a->sounds[SFX_SPLASH] = TONES({0, 0.25f, 0, 0, WAVE_NOISE, 0.4f},
                                 {0, 0.15f, 300, 120, WAVE_TRIANGLE, 0.5f});
+  a->sounds[SFX_TURRET_WARN] = TONES({0, 0.4f, 300, 900, WAVE_TRIANGLE, 0.35f});
+  a->sounds[SFX_SHOOT] = TONES({0, 0.07f, 0, 0, WAVE_NOISE, 0.5f},
+                               {0, 0.12f, 240, 90, WAVE_SQUARE, 0.45f});
   a->gain[SFX_JUMP] = 0.7f;
   a->gain[SFX_COIN] = 0.7f;
+  a->gain[SFX_TURRET_WARN] = 0.6f;
+  a->gain[SFX_SHOOT] = 0.8f;
 
   /* From the Kenney sound packs in assets/sounds. */
   a->sounds[SFX_LAND] = OGG(ASSET_FOOTSTEP02_OGG);

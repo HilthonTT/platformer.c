@@ -606,6 +606,113 @@ static void test_landing_squashes_then_recovers(void) {
   EXPECT(game.player.squash == 0.0f);
 }
 
+static int shots_alive(void) {
+  int n = 0;
+  for (int i = 0; i < game.entity_count; i++) {
+    n += game.entities[i].type == ENT_SHOT && game.entities[i].alive;
+  }
+  return n;
+}
+
+static void test_turret_warns_then_fires(void) {
+  load("---\n"
+       "P      T D\n"
+       "##########\n");
+  /* It glows first: no shot yet when the warning sounds. */
+  bool warned_first = false;
+  for (int i = 0; i < 240 && !saw(EVENT_SHOOT); i++) {
+    run(NONE, 1);
+    if (saw(EVENT_TURRET_WARN) && !saw(EVENT_SHOOT)) {
+      warned_first = true;
+    }
+  }
+  EXPECT(warned_first);
+  EXPECT(saw(EVENT_SHOOT));
+  EXPECT_EQ(shots_alive(), 1);
+  /* Standing still, the player is hit. */
+  run(NONE, 240);
+  EXPECT(saw(EVENT_HURT));
+  EXPECT(game.player.hp < GAME_MAX_HP);
+}
+
+static void test_turret_does_not_shoot_through_walls(void) {
+  load("---\n"
+       "P   #  T D\n"
+       "##########\n");
+  run(NONE, 600);
+  EXPECT(!saw(EVENT_TURRET_WARN));
+  EXPECT(!saw(EVENT_SHOOT));
+}
+
+static void test_turret_out_of_range_holds_fire(void) {
+  load("---\n"
+       "P                    T D\n"
+       "########################\n");
+  run(NONE, 600);
+  EXPECT(!saw(EVENT_SHOOT));
+}
+
+static void test_shot_breaks_on_a_wall_and_slots_are_reused(void) {
+  load("---\n"
+       "#  T     P D\n"
+       "############\n");
+  /* The turret faces the player, so turn it to the wall behind it. */
+  int count = game.entity_count;
+  for (int i = 0; i < 2000; i++) {
+    for (int k = 0; k < game.entity_count; k++) {
+      if (game.entities[k].type == ENT_TURRET) {
+        game.entities[k].dir = -1;
+      }
+    }
+    game.player.invulnerable = 1;
+    run(NONE, 1);
+  }
+  EXPECT(saw(EVENT_SHOOT));
+  EXPECT(saw(EVENT_SHOT_BREAK));
+  /* Many shots, but never more than one slot for them. */
+  EXPECT(game.entity_count <= count + 1);
+}
+
+static void test_shot_can_be_stomped(void) {
+  load("---\n"
+       "P   \n"
+       "    \n"
+       "    \n"
+       "   D\n"
+       "####\n");
+  /* A shot flying under the falling player. */
+  Entity *shot = &game.entities[game.entity_count++];
+  *shot = (Entity){.type = ENT_SHOT,
+                   .alive = true,
+                   .x = game.player.x + 2,
+                   .y = 3 * TILE_SIZE + 4,
+                   .w = 8,
+                   .h = 8,
+                   .home_x = game.player.x + 2,
+                   .home_y = 3 * TILE_SIZE + 4,
+                   .dir = 1};
+  run(NONE, 60);
+  EXPECT(saw(EVENT_STOMP));
+  EXPECT(!saw(EVENT_HURT));
+  EXPECT(!shot->alive);
+  EXPECT_EQ(game.score, SCORE_SHOT);
+}
+
+static void test_turret_can_be_stomped(void) {
+  load("---\n"
+       "P   \n"
+       "    \n"
+       "    \n"
+       "T  D\n"
+       "####\n");
+  run(NONE, 120);
+  EXPECT(saw(EVENT_STOMP));
+  EXPECT_EQ(game.player.hp, GAME_MAX_HP);
+  run(NONE, 120);
+  EXPECT(!game.entities[0].alive);
+  EXPECT(!saw(EVENT_SHOOT));
+}
+
 int main(void) {
   RUN_TEST(test_falls_and_lands);
   RUN_TEST(test_walks_until_a_wall);
@@ -638,6 +745,12 @@ int main(void) {
   RUN_TEST(test_stomps_in_a_row_double);
   RUN_TEST(test_two_enemies_stomped_at_once);
   RUN_TEST(test_landing_squashes_then_recovers);
+  RUN_TEST(test_turret_warns_then_fires);
+  RUN_TEST(test_turret_does_not_shoot_through_walls);
+  RUN_TEST(test_turret_out_of_range_holds_fire);
+  RUN_TEST(test_shot_breaks_on_a_wall_and_slots_are_reused);
+  RUN_TEST(test_shot_can_be_stomped);
+  RUN_TEST(test_turret_can_be_stomped);
 
   return TEST_REPORT();
 }

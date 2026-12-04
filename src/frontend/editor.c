@@ -46,6 +46,7 @@ static const Brush BRUSHES[] = {
     {'b', "Bat", SHEET_CHARACTERS, 24},
     {'g', "Spike ball", SHEET_CHARACTERS, 8},
     {'C', "Crusher", SHEET_CHARACTERS, 12},
+    {'T', "Turret (shoots)", SHEET_CHARACTERS, -1},
     {'l', "Lever", SHEET_TILES, 64},
     {'u', "Button", SHEET_TILES, 148},
     {'M', "Moving platform (sideways)", SHEET_TILES, 153},
@@ -1063,6 +1064,8 @@ void editor_draw(App *app) {
     const Brush *b = &brush;
     if (b->sheet == SHEET_COUNT) {
       render_stamp_icon(&app->assets, e->theme, b->c, cx, cy, T);
+    } else if (b->c == 'T' && !e->on_back) {
+      render_turret_icon(cx, cy, 1, 140);
     } else if (b->sprite >= 0) {
       int sprite = b->sheet == SHEET_CHARACTERS && b->c == 'P'
                        ? render_skin_sprite(app->settings.skin)
@@ -1083,6 +1086,11 @@ static void draw_brush_icon(const App *app, const Brush *b, Rectangle r) {
   if (b->sheet == SHEET_COUNT) {
     render_stamp_icon(&app->assets, app->editor.theme, b->c, r.x + 6, r.y + 4,
                       r.width - 12);
+    return;
+  }
+  if (b->c == 'T' && b->sheet == SHEET_CHARACTERS) {
+    render_turret_icon(r.x + (r.width - 36) / 2, r.y + (r.height - 36) / 2, 2,
+                       255);
     return;
   }
   if (b->sprite < 0) {

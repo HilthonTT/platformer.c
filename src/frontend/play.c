@@ -231,6 +231,19 @@ static void handle_event(App *app, const GameEvent *e) {
     /* Longer for each stomp in a row. */
     freeze(app, fminf(0.04f + 0.015f * (float)e->combo, 0.1f));
     break;
+  case EVENT_TURRET_WARN:
+    assets_play(a, SFX_TURRET_WARN);
+    break;
+  case EVENT_SHOOT:
+    assets_play(a, SFX_SHOOT);
+    spawn_particles(ps, e->x, e->y, 6, (Color){255, 230, 170, 255}, 50, 0, 0);
+    shake(app, 1);
+    break;
+  case EVENT_SHOT_BREAK:
+    assets_play(a, SFX_BOX);
+    spawn_particles(ps, e->x, e->y, 8, (Color){149, 154, 177, 255}, 60, 10,
+                    200);
+    break;
   case EVENT_WALL_JUMP:
     assets_play(a, SFX_JUMP);
     spawn_particles(ps, e->x, e->y, 6, (Color){235, 230, 225, 255}, 40, 10, 40);
