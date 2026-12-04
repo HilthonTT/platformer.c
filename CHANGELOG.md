@@ -28,6 +28,12 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
   Climb and Glacier Pass, pumpkins in Pumpkin Patch, flame jets in
   Assembly Line and Furnace Works, ghosts in Old Keep and Shadow Spire,
   and red walkers in Dune Hop, Sugar Rush and Cactus Canyon.
+- Pumpkin Patch has a tunnel through its big mesa, a faster way past it
+  than the climb over the top, with a pumpkin waiting inside.
+- More scenery in the sparser levels: cacti and bones in the desert, pines
+  and snowmen in the snow, flags, lanterns and shrubs in the castle, and
+  chimney walls and pipework in Chimney Rise. The map casts soft shadows
+  on the back layer's ground, so it stands out in front of it.
 - A 13th level, Chimney Rise, built around wall jumps and stomp combos.
 - Medals: every level has a par time, and finishing within it earns gold,
   within one and a half times it silver, and within twice it bronze. The

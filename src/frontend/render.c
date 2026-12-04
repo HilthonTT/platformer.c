@@ -1158,6 +1158,59 @@ static void draw_back_layer(const Assets *assets, const ThemeArt *art,
   }
 }
 
+/* Soft shadows the map casts on the back layer's ground: under ledges
+   and beside walls, so the map stands out in front of it. */
+static bool casts_shadow(const Game *game, int x, int y) {
+  Tile t = game_tile(game, x, y);
+  return t == TILE_GROUND || t == TILE_BLOCK || t == TILE_LOCK ||
+         t == TILE_BOX || t == TILE_BOX_EMPTY || t == TILE_BOX_HEART ||
+         t == TILE_BOX_HEART_EMPTY || t == TILE_PLATFORM || t == TILE_MUSHROOM;
+}
+
+static void draw_back_shadows(const Game *game, int x0, int x1, int y0,
+                              int y1) {
+  if (!game->level.has_back) {
+    return;
+  }
+  const Color dark = {20, 12, 40, 255};
+  for (int y = y0; y <= y1; y++) {
+    for (int x = x0; x <= x1; x++) {
+      if (!back_is(game, x, y, '#') || casts_shadow(game, x, y)) {
+        continue;
+      }
+      float px = (float)x * T;
+      float py = (float)y * T;
+      bool above = casts_shadow(game, x, y - 1);
+      bool left = casts_shadow(game, x - 1, y);
+      bool right = casts_shadow(game, x + 1, y);
+      /* Light falls from the upper left: shadow below and right of the
+         map, fading over a few pixels. */
+      for (int i = 0; i < 6; i++) {
+        Color c = dark;
+        c.a = (unsigned char)(70 - i * 11);
+        if (above) {
+          DrawRectangleRec((Rectangle){px, py + (float)i, T, 1}, c);
+        }
+        if (left) {
+          DrawRectangleRec((Rectangle){px + (float)i, py, 1, T}, c);
+        }
+        if (right) {
+          c.a = (unsigned char)(c.a / 2);
+          DrawRectangleRec((Rectangle){px + T - 1 - (float)i, py, 1, T}, c);
+        }
+      }
+      if (!above && !left && casts_shadow(game, x - 1, y - 1)) {
+        for (int i = 0; i < 5; i++) {
+          Color c = dark;
+          c.a = (unsigned char)(60 - i * 12);
+          DrawRectangleRec((Rectangle){px, py + (float)i, (float)(5 - i), 1},
+                           c);
+        }
+      }
+    }
+  }
+}
+
 /* ---- Scenery the map implies ---- */
 
 static bool stops_mover(const Game *game, int x, int y) {
@@ -2109,6 +2162,7 @@ void render_world(const Assets *assets, const Game *game, View view, int skin,
   int cy1 = y1 >= game->level.height ? game->level.height - 1 : y1;
 
   draw_back_layer(assets, art, game, cx0, cx1, cy0, cy1, time);
+  draw_back_shadows(game, cx0, cx1, cy0, cy1);
   draw_stems(assets, art, game, cx0, cx1, cy0, cy1);
   draw_tracks(assets, game, x0, x1);
 
