@@ -28,6 +28,11 @@ static const float SWIM_LEAP = 300.0f;
 static const float HURT_TIME = 1.5f;
 static const float RESPAWN_SAFE_TIME = 1.0f;
 static const float DYING_TIME = 0.4f;
+static const float WALL_SLIDE_SPEED = 65.0f;
+static const float WALL_JUMP_X = 135.0f;
+static const float WALL_JUMP_Y = 315.0f;
+static const float WALL_LOCK = 0.14f;
+static const float WALL_COYOTE = 0.09f;
 
 static const float WALKER_SPEED = 30.0f;
 static const float SPIKY_SPEED = 22.0f;
@@ -220,6 +225,11 @@ static void place_player(Game *game) {
   p->jump_buffer = 0;
   p->jumping = false;
   p->walk_time = 0;
+  p->wall_slide = 0;
+  p->wall_side = 0;
+  p->wall_coyote = 0;
+  p->wall_jumped = 0;
+  p->wall_lock = 0;
 }
 
 void game_init(Game *game, const Level *level) {
@@ -437,6 +447,44 @@ static void start_jump(Game *game, float speed) {
   emit(game, EVENT_JUMP, p->x + PW / 2, p->y + PH);
 }
 
+/* The side, -1 left or 1 right, of a solid wall right beside the player's
+   body, or 0. */
+static int wall_beside(const Game *game) {
+  const Player *p = &game->player;
+  int top = tile_of(p->y + 3);
+  int bottom = tile_of(p->y + PH - 3);
+  int sides[2] = {p->facing, -p->facing};
+  for (int i = 0; i < 2; i++) {
+    int side = sides[i];
+    int tx = side > 0 ? tile_of(p->x + PW + 0.5f) : tile_of(p->x - 0.5f);
+    for (int ty = top; ty <= bottom; ty++) {
+      Tile tile = game_tile(game, tx, ty);
+      /* The map's sides count as walls only within its height. */
+      if (tile_is_solid(tile) && ty >= 0 && ty < game->level.height) {
+        return side;
+      }
+    }
+  }
+
+  return 0;
+}
+
+static void wall_jump(Game *game) {
+  Player *p = &game->player;
+  int side = p->wall_side;
+  p->vy = -WALL_JUMP_Y;
+  p->jumping = true;
+  p->coyote = 0;
+  p->jump_buffer = 0;
+  p->vx = -(float)side * WALL_JUMP_X;
+  p->facing = -side;
+  p->wall_jumped = side;
+  p->wall_lock = WALL_LOCK;
+  p->wall_coyote = 0;
+  p->wall_slide = 0;
+  emit(game, EVENT_WALL_JUMP, side > 0 ? p->x + PW : p->x, p->y + PH / 2);
+}
+
 /* Returns true while the player is on a ladder and handled by it. */
 static bool update_climbing(Game *game, const GameInput *input,
                             bool jump_pressed) {
@@ -530,13 +578,23 @@ static void update_player(Game *game, const GameInput *input) {
 
   if (update_climbing(game, input, jump_pressed)) {
     p->walk_time = 0;
+    p->wall_jumped = 0;
+    p->wall_coyote = 0;
+    p->wall_slide = 0;
+    p->wall_lock = 0;
     return;
   }
 
   float dir = (input->right ? 1.0f : 0.0f) - (input->left ? 1.0f : 0.0f);
+  if (p->wall_lock > 0) {
+    p->wall_lock -= GAME_DT;
+    dir = 0;
+  }
   float max_speed = RUN_SPEED * (p->in_water ? WATER_SPEED : 1.0f);
   float rate;
-  if (dir != 0) {
+  if (p->wall_lock > 0) {
+    rate = 0;
+  } else if (dir != 0) {
     rate = p->on_ground ? GROUND_ACCEL : AIR_ACCEL;
     /* Turning around is snappier than speeding up. */
     if (p->vx * dir < 0) {
@@ -563,6 +621,9 @@ static void update_player(Game *game, const GameInput *input) {
     }
   } else if (p->jump_buffer > 0 && p->coyote > 0) {
     start_jump(game, JUMP_SPEED);
+  } else if (p->jump_buffer > 0 && p->wall_coyote > 0 &&
+             p->wall_side != p->wall_jumped) {
+    wall_jump(game);
   }
 
   if (p->jumping && (!input->jump || p->vy >= 0)) {
@@ -572,9 +633,26 @@ static void update_player(Game *game, const GameInput *input) {
     p->jumping = false;
   }
 
+  /* Pressing into a wall while falling slides down it. */
+  int toward = dir > 0 ? 1 : dir < 0 ? -1 : 0;
+  int side = p->on_ground || p->in_water ? 0 : wall_beside(game);
+  p->wall_slide = side != 0 && side == toward && p->vy > 0 ? side : 0;
+  if (side != 0) {
+    p->wall_side = side;
+    p->wall_coyote = WALL_COYOTE;
+  } else if (p->wall_coyote > 0) {
+    p->wall_coyote -= GAME_DT;
+  }
+  if (p->wall_slide != 0) {
+    max_fall = WALL_SLIDE_SPEED;
+    p->facing = -p->wall_slide;
+  }
+
   p->vy += gravity * GAME_DT;
   if (p->vy > max_fall) {
-    p->vy = max_fall;
+    /* Grabbing a wall slows a fast fall quickly rather than at once. */
+    p->vy = p->wall_slide != 0 ? approach(p->vy, max_fall, 2400.0f * GAME_DT)
+                               : max_fall;
   }
 
   move_player_x(game, p->vx * GAME_DT);
@@ -585,6 +663,11 @@ static void update_player(Game *game, const GameInput *input) {
   p->on_ground = move_player_y(game, p->vy * GAME_DT, input->down);
   if (p->on_ground && !was_on_ground && fall_speed > 150.0f) {
     emit(game, EVENT_LAND, p->x + PW / 2, p->y + PH);
+  }
+  if (p->on_ground || p->in_water) {
+    p->wall_jumped = 0;
+    p->wall_coyote = 0;
+    p->wall_slide = 0;
   }
 
   if (p->on_ground && fabsf(p->vx) > 10.0f) {

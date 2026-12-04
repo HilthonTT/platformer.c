@@ -7,6 +7,9 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 
 ### Added
 
+- Wall slides and wall jumps: hold toward a wall while falling to slide
+  down it, and jump to push off. Wall jumps alternate between walls until
+  you land, so shafts can be climbed but a single wall cannot.
 - Play in the browser: `make web` builds the game with Emscripten, and the
   website serves it at `/play/`. Settings, progress, ghosts and your own
   levels are kept in the browser's storage, and level files can be dropped

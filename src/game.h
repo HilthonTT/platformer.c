@@ -115,6 +115,18 @@ typedef struct {
   bool jump_held;
   /* Seconds spent walking, for the walk animation. */
   float walk_time;
+  /* The side of a wall the player is sliding down, -1 left or 1 right, or
+     0; and seconds left to jump off the wall last touched. */
+  int wall_slide;
+  int wall_side;
+  float wall_coyote;
+  /* The side of the wall last jumped from, until the player lands: a wall
+     jump has to push off the other wall, so a shaft can be climbed but not
+     a single wall. */
+  int wall_jumped;
+  /* Seconds after a wall jump during which running is ignored, so the
+     push carries the player away from the wall. */
+  float wall_lock;
 } Player;
 
 typedef enum {
@@ -150,6 +162,8 @@ typedef enum {
   EVENT_SWITCH,
   /* A heart box was hit and let out a heart. */
   EVENT_HEART_BOX,
+  /* The player pushed off a wall; x and y are on the wall. */
+  EVENT_WALL_JUMP,
 } EventType;
 
 typedef struct {

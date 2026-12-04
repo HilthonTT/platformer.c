@@ -209,6 +209,10 @@ static void handle_event(App *app, const GameEvent *e) {
     popup_text(ps, e->x, e->y, text);
     shake(app, 2);
     break;
+  case EVENT_WALL_JUMP:
+    assets_play(a, SFX_JUMP);
+    spawn_particles(ps, e->x, e->y, 6, (Color){235, 230, 225, 255}, 40, 10, 40);
+    break;
   case EVENT_HURT:
     assets_play(a, SFX_HURT);
     spawn_particles(ps, e->x, e->y, 12, (Color){255, 90, 90, 255}, 80, 0, 0);
@@ -515,6 +519,13 @@ void play_update(App *app) {
       }
       for (int i = 0; i < app->game.event_count; i++) {
         handle_event(app, &app->game.events[i]);
+      }
+      /* Dust off the wall the player slides down. */
+      const Player *pl = &app->game.player;
+      if (pl->wall_slide != 0 && GetRandomValue(0, 9) == 0) {
+        float wx = pl->wall_slide > 0 ? pl->x + (float)PLAYER_WIDTH : pl->x;
+        spawn_particles(ps, wx, pl->y + (float)PLAYER_HEIGHT - 4, 1,
+                        (Color){235, 230, 225, 255}, 20, 15, 0);
       }
       ps->accumulator -= GAME_DT;
       steps++;

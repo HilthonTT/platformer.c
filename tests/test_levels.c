@@ -9,14 +9,16 @@
 
 /* A rough check that every built-in level can be finished: from the start,
    flood the cells the player could stand in, joined when one is within a
-   jump of another, and expect the door and every gem to be in reach. It
-   ignores ceilings, so it catches gaps that are too wide or ledges that are
-   too high, not every mistake. */
+   jump of another, and expect the door and every gem to be in reach. A cell
+   between two walls at most SHAFT_WIDTH apart counts as one to stand in,
+   since wall jumps climb such a shaft. It ignores ceilings, so it catches
+   gaps that are too wide or ledges that are too high, not every mistake. */
 
 enum {
   JUMP_RISE = 3,
   SPRING_RISE = 8,
   JUMP_REACH = 4,
+  SHAFT_WIDTH = 4,
 };
 
 static Level level;
@@ -80,6 +82,24 @@ static void mark_platform_paths(void) {
   }
 }
 
+/* Whether (x, y) is open and has walls on both sides no more than
+   SHAFT_WIDTH cells apart, inside the map's height. */
+static bool in_shaft(int x, int y) {
+  if (blocked(x, y) || y < 0 || y >= level.height) {
+    return false;
+  }
+
+  int left = x;
+  while (!blocked(left - 1, y)) {
+    left--;
+  }
+  int right = x;
+  while (!blocked(right + 1, y)) {
+    right++;
+  }
+  return right - left + 1 <= SHAFT_WIDTH;
+}
+
 static void find_standing_cells(void) {
   memset(stand, 0, sizeof(stand));
   memset(spring, 0, sizeof(spring));
@@ -90,7 +110,8 @@ static void find_standing_cells(void) {
       if (blocked(x, y) || tile == TILE_SPIKES) {
         continue;
       }
-      if (supports(x, y + 1) || tile == TILE_LADDER || tile == TILE_WATER) {
+      if (supports(x, y + 1) || tile == TILE_LADDER || tile == TILE_WATER ||
+          in_shaft(x, y)) {
         stand[y][x] = true;
       }
     }

@@ -435,6 +435,108 @@ static void test_unlimited_lives_by_default(void) {
   EXPECT(!saw(EVENT_GAME_OVER));
 }
 
+/* Wall-jumps back and forth for steps: jumps off the ground, then holds
+   toward wall want and jumps whenever it can push off it. Returns the
+   highest the player's feet reached, in pixels from the top. */
+static float wall_climb(int want, int steps) {
+  float best = feet();
+  bool held = false;
+  for (int i = 0; i < steps; i++) {
+    const Player *p = &game.player;
+    GameInput in = {.right = want > 0, .left = want < 0};
+    bool can = p->on_ground || (p->wall_coyote > 0 && p->wall_side == want &&
+                                p->wall_jumped != want);
+    if (can && !held) {
+      in.jump = true;
+      if (!p->on_ground) {
+        want = -want;
+      }
+    } else if (held && p->vy < 0) {
+      in.jump = true;
+    }
+    held = in.jump;
+    run(in, 1);
+    if (feet() < best) {
+      best = feet();
+    }
+  }
+  return best;
+}
+
+static void test_wall_jumps_climb_a_shaft(void) {
+  load("---\n"
+       "#   #   D\n"
+       "#   #####\n"
+       "#   #\n"
+       "#   #\n"
+       "#   #\n"
+       "#   #\n"
+       "#   #\n"
+       "#   #\n"
+       "#   #\n"
+       "#   #\n"
+       "#   #\n"
+       "#   #\n"
+       "#  P#\n"
+       "#####\n");
+  float ground = feet();
+  float best = wall_climb(1, 1200);
+  EXPECT(saw(EVENT_WALL_JUMP));
+  /* Well above a plain jump: near the top of the shaft. */
+  EXPECT(ground - best > 9 * TILE_SIZE);
+}
+
+static void test_one_wall_cannot_be_climbed(void) {
+  load("---\n"
+       "#        D\n"
+       "#\n"
+       "#\n"
+       "#\n"
+       "#\n"
+       "#\n"
+       "#\n"
+       "#\n"
+       "#\n"
+       "#\n"
+       "#\n"
+       "#\n"
+       "# P\n"
+       "##########\n");
+  float ground = feet();
+  float best = wall_climb(-1, 1200);
+  EXPECT(saw(EVENT_WALL_JUMP));
+  /* A jump and one wall jump, no more. */
+  EXPECT(ground - best < 7 * TILE_SIZE);
+}
+
+static void test_wall_slide_slows_falling(void) {
+  const char *map = "---\n"
+                    "#P   \n"
+                    "#    \n"
+                    "#    \n"
+                    "#    \n"
+                    "#    \n"
+                    "#    \n"
+                    "#    \n"
+                    "#    \n"
+                    "#    \n"
+                    "#    \n"
+                    "#    \n"
+                    "#    \n"
+                    "#   D\n"
+                    "#####\n";
+  load(map);
+  run(LEFT, 60);
+  EXPECT(game.player.wall_slide == -1);
+  EXPECT(game.player.vy < 80.0f);
+  EXPECT(game.player.facing == 1);
+
+  load(map);
+  run(NONE, 60);
+  EXPECT(game.player.wall_slide == 0);
+  EXPECT(game.player.vy > 200.0f);
+}
+
 int main(void) {
   RUN_TEST(test_falls_and_lands);
   RUN_TEST(test_walks_until_a_wall);
@@ -461,6 +563,9 @@ int main(void) {
   RUN_TEST(test_heart_heals_only_when_hurt);
   RUN_TEST(test_lives_run_out);
   RUN_TEST(test_unlimited_lives_by_default);
+  RUN_TEST(test_wall_jumps_climb_a_shaft);
+  RUN_TEST(test_one_wall_cannot_be_climbed);
+  RUN_TEST(test_wall_slide_slows_falling);
 
   return TEST_REPORT();
 }
