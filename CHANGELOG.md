@@ -12,6 +12,8 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
   you land, so shafts can be climbed but a single wall cannot.
 - Stomp combos: each enemy stomped before landing doubles the points
   (100, 200, 400, up to 16 times), with a rising sound and a combo popup.
+- Stomps and hits hold the game still for a split second so they land, and
+  the player squashes on landing from a fall.
 - Play in the browser: `make web` builds the game with Emscripten, and the
   website serves it at `/play/`. Settings, progress, ghosts and your own
   levels are kept in the browser's storage, and level files can be dropped

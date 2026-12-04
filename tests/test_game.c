@@ -588,6 +588,24 @@ static void test_two_enemies_stomped_at_once(void) {
   EXPECT_EQ(game.score, SCORE_STOMP + 2 * SCORE_STOMP);
 }
 
+static void test_landing_squashes_then_recovers(void) {
+  load("---\n"
+       "P   D\n"
+       "     \n"
+       "     \n"
+       "     \n"
+       "     \n"
+       "#####\n");
+  for (int i = 0; i < 200 && !game.player.on_ground; i++) {
+    run(NONE, 1);
+  }
+  EXPECT(game.player.on_ground);
+  EXPECT(game.player.squash > 0.3f);
+  EXPECT(game.player.squash <= 1.0f);
+  run(NONE, 60);
+  EXPECT(game.player.squash == 0.0f);
+}
+
 int main(void) {
   RUN_TEST(test_falls_and_lands);
   RUN_TEST(test_walks_until_a_wall);
@@ -619,6 +637,7 @@ int main(void) {
   RUN_TEST(test_wall_slide_slows_falling);
   RUN_TEST(test_stomps_in_a_row_double);
   RUN_TEST(test_two_enemies_stomped_at_once);
+  RUN_TEST(test_landing_squashes_then_recovers);
 
   return TEST_REPORT();
 }

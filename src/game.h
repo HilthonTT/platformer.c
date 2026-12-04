@@ -132,6 +132,9 @@ typedef struct {
   float wall_lock;
   /* Enemies stomped since the player last stood on something. */
   int combo;
+  /* 0 to 1: how squashed the player is from landing, for drawing; it
+     springs back in a fraction of a second. */
+  float squash;
 } Player;
 
 typedef enum {

@@ -69,6 +69,8 @@ typedef struct {
   float cam_y;
   float shake;
   float accumulator;
+  /* Seconds the game holds still after a stomp or a hit, so it lands. */
+  float freeze;
   Overlay overlay;
   int cursor;
   /* Seconds the level title stays on screen. */

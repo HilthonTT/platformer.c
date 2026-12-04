@@ -1652,6 +1652,11 @@ static void draw_player(const Assets *assets, const Game *game, int skin,
   } else if (p->walk_time > 0) {
     sprite = base + frame(p->walk_time, 8, 2);
   }
+  /* Squashed from a landing: wider and shorter, feet kept on the ground. */
+  if (p->on_ground && p->squash > 0) {
+    sx = 1.0f + 0.3f * p->squash;
+    sy = 1.0f - 0.25f * p->squash;
+  }
 
   if (p->on_ground) {
     draw_shadow(p->x + w / 2, p->y + h + 1, w);

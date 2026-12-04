@@ -152,6 +152,18 @@ static void shake(App *app, float amount) {
   }
 }
 
+/* Holds the game still for seconds, as a hit lands. Not in capture builds,
+   whose scripts press keys on given frames and must stay in step with the
+   game. */
+static void freeze(App *app, float seconds) {
+#ifndef PLATFORMER_CAPTURE
+  app->play.freeze = fmaxf(app->play.freeze, seconds);
+#else
+  (void)app;
+  (void)seconds;
+#endif
+}
+
 static void handle_event(App *app, const GameEvent *e) {
   PlayState *ps = &app->play;
   const Assets *a = &app->assets;
@@ -216,6 +228,8 @@ static void handle_event(App *app, const GameEvent *e) {
     }
     popup_text(ps, e->x, e->y, text);
     shake(app, e->combo > 1 ? 3 : 2);
+    /* Longer for each stomp in a row. */
+    freeze(app, fminf(0.04f + 0.015f * (float)e->combo, 0.1f));
     break;
   case EVENT_WALL_JUMP:
     assets_play(a, SFX_JUMP);
@@ -225,6 +239,7 @@ static void handle_event(App *app, const GameEvent *e) {
     assets_play(a, SFX_HURT);
     spawn_particles(ps, e->x, e->y, 12, (Color){255, 90, 90, 255}, 80, 0, 0);
     shake(app, 4);
+    freeze(app, 0.1f);
     break;
   case EVENT_DIE:
     assets_play(a, SFX_DIE);
@@ -514,7 +529,12 @@ void play_update(App *app) {
   if (ps->overlay != OVERLAY_PAUSE) {
     GameInput input =
         ps->overlay == OVERLAY_NONE ? input_game() : (GameInput){0};
-    ps->accumulator += dt;
+    /* A freeze holds the game, and its clock, still; effects play on. */
+    if (ps->freeze > 0) {
+      ps->freeze -= dt;
+    } else {
+      ps->accumulator += dt;
+    }
     int steps = 0;
     while (ps->accumulator >= GAME_DT && steps < MAX_STEPS) {
       float walked = app->game.player.walk_time;

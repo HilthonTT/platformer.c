@@ -33,6 +33,8 @@ static const float WALL_JUMP_X = 135.0f;
 static const float WALL_JUMP_Y = 315.0f;
 static const float WALL_LOCK = 0.14f;
 static const float WALL_COYOTE = 0.09f;
+/* How fast a landing's squash springs back, per second. */
+static const float SQUASH_RECOVER = 7.0f;
 
 static const float WALKER_SPEED = 30.0f;
 static const float SPIKY_SPEED = 22.0f;
@@ -236,6 +238,7 @@ static void place_player(Game *game) {
   p->wall_jumped = 0;
   p->wall_lock = 0;
   p->combo = 0;
+  p->squash = 0;
 }
 
 void game_init(Game *game, const Level *level) {
@@ -670,6 +673,12 @@ static void update_player(Game *game, const GameInput *input) {
   p->on_ground = move_player_y(game, p->vy * GAME_DT, input->down);
   if (p->on_ground && !was_on_ground && fall_speed > 150.0f) {
     emit(game, EVENT_LAND, p->x + PW / 2, p->y + PH);
+  }
+  if (p->squash > 0) {
+    p->squash = fmaxf(0, p->squash - SQUASH_RECOVER * GAME_DT);
+  }
+  if (p->on_ground && !was_on_ground && fall_speed > 60.0f) {
+    p->squash = fminf(1.0f, fall_speed / MAX_FALL);
   }
   if (p->on_ground || p->in_water) {
     p->wall_jumped = 0;
