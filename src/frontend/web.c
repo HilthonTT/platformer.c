@@ -6,8 +6,9 @@
 #include <emscripten.h>
 
 /* web_init, web_persist, web_is_fullscreen, web_set_fullscreen,
-   web_fullscreen_refused, web_set_typing, web_set_unsaved and
-   web_cursor_on_page are in web/library.js. */
+   web_fullscreen_refused, web_set_typing, web_set_unsaved,
+   web_cursor_on_page and web_touch_count, _x and _y are in
+   web/library.js. */
 
 static bool storage_ready = false;
 static char *pasted = NULL;
@@ -64,6 +65,20 @@ void web_set_unsaved(bool unsaved) {
 
 bool web_cursor_on_page(void) {
   return true;
+}
+
+int web_touch_count(void) {
+  return 0;
+}
+
+float web_touch_x(int i) {
+  (void)i;
+  return 0;
+}
+
+float web_touch_y(int i) {
+  (void)i;
+  return 0;
 }
 
 char *web_take_paste(void) {

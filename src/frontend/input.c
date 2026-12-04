@@ -1,5 +1,7 @@
 #include "input.h"
 
+#include "web.h"
+
 #include <math.h>
 #include <raylib.h>
 #include <stdio.h>
@@ -19,6 +21,12 @@ static bool stick_repeat[4];
 static bool gamepad_active = false;
 /* The controller that was used last; any connected one can play. */
 static int pad = 0;
+
+/* The touch controls held this frame and last frame. */
+static bool touch_now[TOUCH_COUNT];
+static bool touch_before[TOUCH_COUNT];
+static bool touch_enabled = false;
+static bool touch_shown = false;
 
 static Settings bindings;
 static bool have_bindings = false;
@@ -78,6 +86,128 @@ static bool pad_touched(int i) {
          fabsf(GetGamepadAxisMovement(i, GAMEPAD_AXIS_LEFT_Y)) > STICK_DEADZONE;
 }
 
+/* ---- Touch controls ---- */
+
+void input_enable_touch(bool enabled) {
+  touch_enabled = enabled;
+}
+
+bool input_touch_shown(void) {
+  return touch_shown;
+}
+
+/* The size of a control, from the window's shorter side, so the controls
+   suit a thumb on a phone held either way. */
+static float touch_unit(int w, int h) {
+  float side = (float)(w < h ? w : h);
+  return fminf(fmaxf(side * 0.085f, 26.0f), 60.0f);
+}
+
+void input_touch_pad(int w, int h, Vector2 *centre, float *radius) {
+  float u = touch_unit(w, h);
+  *radius = u * 2.6f;
+  *centre = (Vector2){u * 0.7f + *radius, (float)h - u * 0.7f - *radius};
+}
+
+void input_touch_place(TouchControl control, int w, int h, Vector2 *centre,
+                       float *radius) {
+  float u = touch_unit(w, h);
+  Vector2 pad_centre;
+  float pad_radius;
+  input_touch_pad(w, h, &pad_centre, &pad_radius);
+  float d = pad_radius - u;
+
+  switch (control) {
+  case TOUCH_LEFT:
+    *centre = (Vector2){pad_centre.x - d, pad_centre.y};
+    *radius = u * 0.8f;
+    break;
+  case TOUCH_RIGHT:
+    *centre = (Vector2){pad_centre.x + d, pad_centre.y};
+    *radius = u * 0.8f;
+    break;
+  case TOUCH_UP:
+    *centre = (Vector2){pad_centre.x, pad_centre.y - d};
+    *radius = u * 0.8f;
+    break;
+  case TOUCH_DOWN:
+    *centre = (Vector2){pad_centre.x, pad_centre.y + d};
+    *radius = u * 0.8f;
+    break;
+  case TOUCH_JUMP:
+    *radius = u * 1.4f;
+    *centre = (Vector2){(float)w - u * 0.9f - *radius, pad_centre.y};
+    break;
+  case TOUCH_PAUSE:
+  case TOUCH_COUNT:
+    *radius = u * 0.7f;
+    /* Top centre, clear of the HUD in both corners. */
+    *centre = (Vector2){(float)w / 2, u * 0.5f + *radius};
+    break;
+  }
+}
+
+static bool in_circle(Vector2 p, Vector2 centre, float radius) {
+  float dx = p.x - centre.x;
+  float dy = p.y - centre.y;
+  return dx * dx + dy * dy <= radius * radius;
+}
+
+static void update_touch(void) {
+  int w = GetScreenWidth();
+  int h = GetScreenHeight();
+  Vector2 pad_centre;
+  float pad_radius;
+  input_touch_pad(w, h, &pad_centre, &pad_radius);
+  /* The centre of the pad holds nothing, so a resting thumb stays put. */
+  float dead = touch_unit(w, h) * 0.45f;
+
+  for (int i = 0; i < TOUCH_COUNT; i++) {
+    touch_before[i] = touch_now[i];
+    touch_now[i] = false;
+  }
+  if (!touch_enabled) {
+    return;
+  }
+
+  int count = web_touch_count();
+  for (int t = 0; t < count; t++) {
+    Vector2 p = {web_touch_x(t), web_touch_y(t)};
+    float dx = p.x - pad_centre.x;
+    float dy = p.y - pad_centre.y;
+    float dist = sqrtf(dx * dx + dy * dy);
+
+    if (dist <= pad_radius * 1.3f) {
+      if (dist >= dead) {
+        /* Within about 30 degrees of a diagonal, both directions. */
+        float lean = dist * 0.38f;
+        touch_now[TOUCH_LEFT] |= dx < -lean;
+        touch_now[TOUCH_RIGHT] |= dx > lean;
+        touch_now[TOUCH_UP] |= dy < -lean;
+        touch_now[TOUCH_DOWN] |= dy > lean;
+      }
+      continue;
+    }
+
+    for (int c = TOUCH_JUMP; c < TOUCH_COUNT; c++) {
+      Vector2 centre;
+      float radius;
+      input_touch_place((TouchControl)c, w, h, &centre, &radius);
+      if (in_circle(p, centre, radius * 1.4f)) {
+        touch_now[c] = true;
+      }
+    }
+  }
+}
+
+bool input_touch_held(TouchControl control) {
+  return control >= 0 && control < TOUCH_COUNT && touch_now[control];
+}
+
+static bool touch_pressed(TouchControl control) {
+  return touch_now[control] && !touch_before[control];
+}
+
 void input_update(float dt) {
   bool touched = false;
   for (int i = 0; i < MAX_GAMEPADS; i++) {
@@ -114,12 +244,20 @@ void input_update(float dt) {
       GAMEPAD_BUTTON_LEFT_FACE_UP, GAMEPAD_BUTTON_LEFT_FACE_DOWN,
       GAMEPAD_BUTTON_LEFT_FACE_LEFT, GAMEPAD_BUTTON_LEFT_FACE_RIGHT};
 
+  /* A finger also moves the mouse, so only keys hide the touch controls. */
+  bool key = GetKeyPressed() != 0;
   if (touched) {
     gamepad_active = true;
-  } else if (GetKeyPressed() != 0 || GetMouseDelta().x != 0 ||
-             GetMouseDelta().y != 0) {
+  } else if (key || GetMouseDelta().x != 0 || GetMouseDelta().y != 0) {
     gamepad_active = false;
   }
+  if (web_touch_count() > 0) {
+    touch_shown = true;
+    gamepad_active = false;
+  } else if (key || touched) {
+    touch_shown = false;
+  }
+  update_touch();
 
   for (int i = 0; i < 4; i++) {
     stick_before[i] = stick_now[i];
@@ -183,9 +321,11 @@ static bool pause_unbound(void) {
 
 /* Menu directions: the arrow keys and d-pad always, plus the bindings. */
 static bool direction_pressed(int dir, Bind bind, int key, int button) {
+  static const TouchControl TOUCH[4] = {TOUCH_UP, TOUCH_DOWN, TOUCH_LEFT,
+                                        TOUCH_RIGHT};
   return any_key_pressed(KEYS(key), true) || bind_pressed(bind, true) ||
-         pad_pressed(button) || (stick_now[dir] && !stick_before[dir]) ||
-         stick_repeat[dir];
+         touch_pressed(TOUCH[dir]) || pad_pressed(button) ||
+         (stick_now[dir] && !stick_before[dir]) || stick_repeat[dir];
 }
 
 bool input_pressed(Action action) {
@@ -216,7 +356,7 @@ bool input_pressed(Action action) {
   case ACTION_PAUSE:
     /* Pause is the only way out of a level, so with no key bound to it Esc
        still pauses. */
-    return bind_pressed(BIND_PAUSE, false) ||
+    return bind_pressed(BIND_PAUSE, false) || touch_pressed(TOUCH_PAUSE) ||
            (pause_unbound() && IsKeyPressed(KEY_ESCAPE));
   case ACTION_RESTART:
     return bind_pressed(BIND_RESTART, false);
@@ -232,11 +372,11 @@ bool input_pressed(Action action) {
 
 GameInput input_game(void) {
   return (GameInput){
-      .left = bind_down(BIND_LEFT) || stick_now[2],
-      .right = bind_down(BIND_RIGHT) || stick_now[3],
-      .up = bind_down(BIND_UP) || stick_now[0],
-      .down = bind_down(BIND_DOWN) || stick_now[1],
-      .jump = bind_down(BIND_JUMP),
+      .left = bind_down(BIND_LEFT) || stick_now[2] || touch_now[TOUCH_LEFT],
+      .right = bind_down(BIND_RIGHT) || stick_now[3] || touch_now[TOUCH_RIGHT],
+      .up = bind_down(BIND_UP) || stick_now[0] || touch_now[TOUCH_UP],
+      .down = bind_down(BIND_DOWN) || stick_now[1] || touch_now[TOUCH_DOWN],
+      .jump = bind_down(BIND_JUMP) || touch_now[TOUCH_JUMP],
   };
 }
 

@@ -103,6 +103,9 @@ void ui_icon(const Assets *assets, UiTexture texture, float x, float y,
 void ui_sprite(const Assets *assets, Sheet sheet, int index, float x, float y,
                float scale, Color tint);
 
+/* The touch controls, over the whole window, outside the UI layer. */
+void ui_touch_controls(void);
+
 /* The mouse pointer, if show and the mouse is in use. */
 void ui_cursor(const App *app, bool show);
 

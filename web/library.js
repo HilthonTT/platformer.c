@@ -10,6 +10,8 @@ addToLibrary({
   $platformerNoSave: false,
   // Set when the browser refused to go fullscreen, until the game asks.
   $platformerFullscreenRefused: false,
+  // The fingers on the screen, in canvas pixels, for the touch controls.
+  $platformerTouches: [],
 
   web_init__deps: [
     "$FS",
@@ -18,6 +20,7 @@ addToLibrary({
     "$platformerUnsaved",
     "$platformerCursorOnPage",
     "$platformerNoSave",
+    "$platformerTouches",
   ],
   web_init: () => {
     // The data folder lives in IndexedDB, so progress, settings, ghosts and
@@ -70,10 +73,35 @@ addToLibrary({
       document.addEventListener(type, resumeAudio, true);
     }
 
-    // Whether the pointer is over the page, for the game's own cursor.
-    document.addEventListener("pointermove", () => {
-      platformerCursorOnPage = true;
+    // Whether the mouse is over the page, for the game's own cursor. A
+    // finger moves the pointer too, but has no cursor.
+    document.addEventListener("pointermove", (event) => {
+      platformerCursorOnPage = event.pointerType === "mouse";
     });
+
+    // Every finger on the screen, for the touch controls. raylib keeps
+    // track of touches by their place in the list rather than by finger,
+    // which mixes them up when one of several is lifted.
+    const trackTouches = (event) => {
+      const canvas = Module.canvas;
+      const rect = canvas.getBoundingClientRect();
+      const sx = rect.width > 0 ? canvas.width / rect.width : 1;
+      const sy = rect.height > 0 ? canvas.height / rect.height : 1;
+      platformerTouches.length = 0;
+      for (const touch of event.touches) {
+        platformerTouches.push({
+          x: (touch.clientX - rect.left) * sx,
+          y: (touch.clientY - rect.top) * sy,
+        });
+      }
+      platformerCursorOnPage = false;
+    };
+    for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+      window.addEventListener(type, trackTouches, {
+        capture: true,
+        passive: true,
+      });
+    }
     document.documentElement.addEventListener("pointerleave", () => {
       platformerCursorOnPage = false;
     });
@@ -134,6 +162,15 @@ addToLibrary({
 
   web_cursor_on_page__deps: ["$platformerCursorOnPage"],
   web_cursor_on_page: () => (platformerCursorOnPage ? 1 : 0),
+
+  web_touch_count__deps: ["$platformerTouches"],
+  web_touch_count: () => platformerTouches.length,
+
+  web_touch_x__deps: ["$platformerTouches"],
+  web_touch_x: (i) => (platformerTouches[i] ? platformerTouches[i].x : 0),
+
+  web_touch_y__deps: ["$platformerTouches"],
+  web_touch_y: (i) => (platformerTouches[i] ? platformerTouches[i].y : 0),
 
   web_set_unsaved__deps: ["$platformerUnsaved"],
   web_set_unsaved: (unsaved) => {

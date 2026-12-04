@@ -4,6 +4,7 @@
 #include "game.h"
 #include "settings.h"
 
+#include <raylib.h>
 #include <stdbool.h>
 
 typedef enum {
@@ -20,6 +21,17 @@ typedef enum {
   ACTION_COUNT,
 } Action;
 
+/* The on-screen controls for playing on a touch screen. */
+typedef enum {
+  TOUCH_LEFT,
+  TOUCH_RIGHT,
+  TOUCH_UP,
+  TOUCH_DOWN,
+  TOUCH_JUMP,
+  TOUCH_PAUSE,
+  TOUCH_COUNT,
+} TouchControl;
+
 /* Uses the key and button bindings in settings from now on. */
 void input_set_bindings(const Settings *settings);
 
@@ -34,6 +46,28 @@ bool input_pressed(Action action);
 /* Whether the gamepad was used more recently than the keyboard or mouse,
    so prompts can show the right buttons. */
 bool input_gamepad_active(void);
+
+/* Whether the touch controls work this frame: only while a level is being
+   played, so taps on menus do not also move through them. Call before
+   input_update. */
+void input_enable_touch(bool enabled);
+
+/* Whether the touch controls are in use and should be drawn: once the
+   screen has been touched, until a key or gamepad is used. */
+bool input_touch_shown(void);
+
+/* Where control is drawn in a window w by h pixels: its centre and
+   radius. */
+void input_touch_place(TouchControl control, int w, int h, Vector2 *centre,
+                       float *radius);
+
+/* The round pad the four direction controls sit on. A finger anywhere on
+   it, or a little past its edge, holds the direction it is in from the
+   centre; between two directions it holds both. */
+void input_touch_pad(int w, int h, Vector2 *centre, float *radius);
+
+/* Whether a finger is on control. */
+bool input_touch_held(TouchControl control);
 
 /* The held controls for the game. */
 GameInput input_game(void);

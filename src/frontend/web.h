@@ -49,6 +49,12 @@ void web_set_unsaved(bool unsaved);
    when the page loaded. */
 bool web_cursor_on_page(void);
 
+/* The fingers on the screen: how many, and where each is in window
+   pixels. None outside the browser. */
+int web_touch_count(void);
+float web_touch_x(int i);
+float web_touch_y(int i);
+
 /* Text pasted into the page since the last call, which the caller frees,
    or NULL if there is none. Browsers only hand a page the clipboard
    through a paste event, so this takes the place of GetClipboardText. */

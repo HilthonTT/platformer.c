@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Platformer</title>
   <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
   <style>
@@ -13,6 +13,14 @@
       background: #000;
       color: #ffffff;
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      /* On phones the page neither scrolls, zooms nor selects text: every
+         touch goes to the game. */
+      touch-action: none;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
     }
 
     /* The game draws its own cursor. */
@@ -20,6 +28,7 @@
       display: block;
       outline: none;
       cursor: none;
+      touch-action: none;
     }
 
     #status {

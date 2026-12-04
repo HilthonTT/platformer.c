@@ -538,9 +538,16 @@ static bool unsaved_work(const App *a) {
   return editing && a->editor.dirty;
 }
 
+/* Whether a level is being played with nothing over it, which is when the
+   touch controls show and work. Menus and overlays are tapped instead. */
+static bool touch_playing(const App *a) {
+  return a->screen == SCREEN_PLAY && a->play.overlay == OVERLAY_NONE;
+}
+
 static void frame(App *a, bool capturing) {
   (void)capturing;
   layout_canvas(a);
+  input_enable_touch(touch_playing(a));
   input_update(a->dt);
   ui_track_press(a);
   assets_update_music(&a->assets, a->settings.music);
@@ -595,6 +602,11 @@ static void frame(App *a, bool capturing) {
     menus_draw_ui(a);
   }
   draw_message(a);
+  ui_end();
+  if (touch_playing(a) && input_touch_shown()) {
+    ui_touch_controls();
+  }
+  ui_begin(a);
   if (a->screen != SCREEN_PLAY || a->play.overlay != OVERLAY_NONE) {
 #ifdef PLATFORMER_CAPTURE
     ui_cursor(a, capturing ? capture_cursor() : IsCursorOnScreen());
@@ -838,7 +850,12 @@ int main(int argc, char **argv) {
   SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
   SetTraceLogLevel(LOG_WARNING);
   InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Platformer");
+  /* In the browser the canvas fills the page, and raylib would keep it at
+     least this size, so on a phone it would run off the screen. The game
+     fits any size, with bars at the sides or top and bottom. */
+#if !WEB_BUILD
   SetWindowMinSize(MIN_WIDTH, MIN_HEIGHT);
+#endif
   SetExitKey(KEY_NULL);
   /* The game draws its own cursor. In the browser, HideCursor locks the
      pointer and freezes the mouse position, so the page hides it instead. */

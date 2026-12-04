@@ -443,8 +443,73 @@ void ui_sprite(const Assets *assets, Sheet sheet, int index, float x, float y,
                  (Vector2){0, 0}, 0, tint);
 }
 
+static const Color TOUCH_FILL = {38, 28, 48, 90};
+static const Color TOUCH_HELD = {255, 255, 255, 110};
+static const Color TOUCH_EDGE = {255, 255, 255, 150};
+static const Color TOUCH_MARK = {255, 255, 255, 200};
+
+/* A triangle pointing from centre in direction (dx, dy), size across. */
+static void touch_arrow(Vector2 c, float dx, float dy, float size) {
+  Vector2 tip = {c.x + dx * size * 0.55f, c.y + dy * size * 0.55f};
+  Vector2 a = {c.x - dx * size * 0.35f - dy * size * 0.5f,
+               c.y - dy * size * 0.35f + dx * size * 0.5f};
+  Vector2 b = {c.x - dx * size * 0.35f + dy * size * 0.5f,
+               c.y - dy * size * 0.35f - dx * size * 0.5f};
+  /* raylib wants the corners counter-clockwise; either order draws. */
+  DrawTriangle(tip, a, b, TOUCH_MARK);
+  DrawTriangle(tip, b, a, TOUCH_MARK);
+}
+
+static void touch_button(Vector2 c, float r, bool held) {
+  DrawCircleV(c, r, held ? TOUCH_HELD : TOUCH_FILL);
+  DrawRing(c, r - 3, r, 0, 360, 48, TOUCH_EDGE);
+}
+
+void ui_touch_controls(void) {
+  int w = GetScreenWidth();
+  int h = GetScreenHeight();
+  Vector2 c;
+  float r;
+
+  input_touch_pad(w, h, &c, &r);
+  DrawCircleV(c, r, TOUCH_FILL);
+  DrawRing(c, r - 3, r, 0, 360, 64, TOUCH_EDGE);
+
+  static const struct {
+    TouchControl control;
+    float dx, dy;
+  } ARROWS[] = {
+      {TOUCH_LEFT, -1, 0},
+      {TOUCH_RIGHT, 1, 0},
+      {TOUCH_UP, 0, -1},
+      {TOUCH_DOWN, 0, 1},
+  };
+  for (size_t i = 0; i < sizeof(ARROWS) / sizeof(ARROWS[0]); i++) {
+    input_touch_place(ARROWS[i].control, w, h, &c, &r);
+    if (input_touch_held(ARROWS[i].control)) {
+      DrawCircleV(c, r, TOUCH_HELD);
+    }
+    touch_arrow(c, ARROWS[i].dx, ARROWS[i].dy, r);
+  }
+
+  input_touch_place(TOUCH_JUMP, w, h, &c, &r);
+  touch_button(c, r, input_touch_held(TOUCH_JUMP));
+  touch_arrow(c, 0, -1, r * 0.9f);
+
+  input_touch_place(TOUCH_PAUSE, w, h, &c, &r);
+  touch_button(c, r, input_touch_held(TOUCH_PAUSE));
+  float bar_w = r * 0.22f;
+  float bar_h = r * 0.9f;
+  DrawRectangleRec(
+      (Rectangle){c.x - bar_w * 1.6f, c.y - bar_h / 2, bar_w, bar_h},
+      TOUCH_MARK);
+  DrawRectangleRec(
+      (Rectangle){c.x + bar_w * 0.6f, c.y - bar_h / 2, bar_w, bar_h},
+      TOUCH_MARK);
+}
+
 void ui_cursor(const App *app, bool show) {
-  if (!show || input_gamepad_active()) {
+  if (!show || input_gamepad_active() || input_touch_shown()) {
     return;
   }
 
