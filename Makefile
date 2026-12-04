@@ -228,7 +228,7 @@ media:
 # Needs a display.
 SOCIAL_BIN  := $(BUILD_DIR)/social_preview$(EXE)
 SOCIAL_OBJS := $(LIB_OBJS) $(addprefix $(BUILD_DIR)/$(FRONT_DIR)/, \
-                 render.o assets.o ui.o input.o)
+                 render.o assets.o ui.o input.o web.o)
 
 social-preview: $(SOCIAL_OBJS) $(RAYLIB_DEP)
 	$(CC) $(filter-out -MMD -MP,$(CPPFLAGS)) -I$(FRONT_DIR) $(RAYLIB_CFLAGS) \
