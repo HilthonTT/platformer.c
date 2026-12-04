@@ -126,8 +126,14 @@ static const float STATUS_HEIGHT = 44.0f;
 /* ---- The level text ---- */
 
 static void editor_text(const Editor *e, char *out, int size) {
-  int len = snprintf(out, (size_t)size, "title: %s\ntheme: %s\n---\n", e->title,
+  int len = snprintf(out, (size_t)size, "title: %s\ntheme: %s\n", e->title,
                      theme_name(e->theme));
+  if (e->par > 0 && len >= 0 && len < size) {
+    len += snprintf(out + len, (size_t)(size - len), "par: %d\n", e->par);
+  }
+  if (len >= 0 && len < size) {
+    len += snprintf(out + len, (size_t)(size - len), "---\n");
+  }
   char row[LEVEL_MAX_WIDTH + 2];
   for (int y = 0; y < e->height && len >= 0 && len < size; y++) {
     memcpy(row, e->cells[y], (size_t)e->width);
@@ -180,6 +186,7 @@ static void load_level(Editor *e, const Level *level, const char *path) {
   e->other_brush = 0;
   snprintf(e->title, sizeof(e->title), "%s", level->title);
   e->theme = level->theme;
+  e->par = level->par;
   e->width = level->width < EDITOR_MIN_WIDTH ? EDITOR_MIN_WIDTH : level->width;
   e->height =
       level->height < EDITOR_MIN_HEIGHT ? EDITOR_MIN_HEIGHT : level->height;

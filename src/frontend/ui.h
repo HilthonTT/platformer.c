@@ -103,6 +103,13 @@ void ui_icon(const Assets *assets, UiTexture texture, float x, float y,
 void ui_sprite(const Assets *assets, Sheet sheet, int index, float x, float y,
                float scale, Color tint);
 
+/* Draws a medal, 12 by 16 pixels times scale, with its top-left at (x, y).
+   MEDAL_NONE draws an empty outline, for a medal not yet won. */
+void ui_medal(Medal medal, float x, float y, float scale);
+
+/* The name of a medal, such as "Gold"; "" for MEDAL_NONE. */
+const char *ui_medal_name(Medal medal);
+
 /* The touch controls, over the whole window, outside the UI layer. */
 void ui_touch_controls(void);
 

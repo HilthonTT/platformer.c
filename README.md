@@ -9,6 +9,7 @@ A 2D pixel-art platformer written in C11 with [raylib](https://www.raylib.com/).
 - Enemies to stomp (walkers and bats) or avoid (spiky walkers and spike balls), plus spikes and bottomless pits. Stomps in a row without landing double the points each time: 100, 200, 400, up to 1600.
 - Coins, coin boxes, food, hearts, and keys that open locked gates.
 - Three hidden gems in every level, checkpoints, and a level select that shows the gems you have found and your best time and score.
+- A gold, silver or bronze medal for your best time on every level: gold within the level's par time, silver within one and a half times it, bronze within twice it.
 - Menus with mouse, keyboard or gamepad, and on-screen button prompts that switch between keyboard and gamepad.
 - Settings for volume, character (five astronauts), fullscreen, the timer and screen shake, saved between runs.
 - Custom levels: they are plain text files you can write in any editor.
@@ -93,6 +94,7 @@ A level is a text file: a short header, a `---` line, then the map with one char
 ```text
 title: My Level
 theme: grass
+par: 30
 ---
                         $
                        ===
@@ -100,7 +102,7 @@ theme: grass
 #####################   ############
 ```
 
-`theme` is one of `grass`, `sand`, `snow`, `farm`, `candy`, `factory` or `castle`.
+`theme` is one of `grass`, `sand`, `snow`, `farm`, `candy`, `factory` or `castle`. `par` is optional: the time in whole seconds that earns a gold medal. Without it the level has no medals.
 
 | Character | Meaning                | Character | Meaning                                  |
 | --------- | ---------------------- | --------- | ---------------------------------------- |

@@ -1,5 +1,6 @@
 title: Furnace Works
 theme: factory
+par: 35
 ---
                                                                                     B                              .
                                                                                     B                      g       .

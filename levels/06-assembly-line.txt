@@ -1,5 +1,6 @@
 title: Assembly Line
 theme: factory
+par: 30
 ---
                                                           g           B                            .
                                                                       B                            .

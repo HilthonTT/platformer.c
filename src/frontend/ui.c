@@ -443,6 +443,76 @@ void ui_sprite(const Assets *assets, Sheet sheet, int index, float x, float y,
                  (Vector2){0, 0}, 0, tint);
 }
 
+/* ---- Medals ---- */
+
+/* A medal on a ribbon: o outline, M metal, H highlight, D shade, R and B
+   the ribbon. */
+static const char *const MEDAL_ART[16] = {
+    ".RRR....BBB.", ".RRR....BBB.", "..RRR..BBB..", "..RRR..BBB..",
+    "...RRRBBB...", "....RRBB....", "...oooooo...", "..oMMMMMMo..",
+    ".oMHHMMMMDo.", ".oMHMMMMMDo.", ".oMMMMMMMDo.", ".oMMMMMMMDo.",
+    ".oMMMMMMDDo.", "..oMDDDDDo..", "...oooooo...", "............",
+};
+
+void ui_medal(Medal medal, float x, float y, float scale) {
+  /* Metal, highlight and shade for bronze, silver and gold. */
+  static const Color METAL[4][3] = {
+      {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
+      {{205, 127, 50, 255}, {240, 182, 120, 255}, {150, 86, 36, 255}},
+      {{198, 208, 220, 255}, {255, 255, 255, 255}, {136, 148, 166, 255}},
+      {{255, 200, 60, 255}, {255, 245, 180, 255}, {200, 138, 30, 255}},
+  };
+  const Color outline = {60, 40, 30, 255};
+  const Color empty = {92, 62, 40, 90};
+  const Color ribbon_r = {214, 72, 72, 255};
+  const Color ribbon_b = {72, 120, 214, 255};
+
+  x = floorf(x);
+  y = floorf(y);
+  for (int row = 0; row < 16; row++) {
+    for (int col = 0; col < 12; col++) {
+      char c = MEDAL_ART[row][col];
+      Color color;
+      if (c == '.') {
+        continue;
+      } else if (medal == MEDAL_NONE) {
+        /* Only the outline of the disc. */
+        if (c != 'o') {
+          continue;
+        }
+        color = empty;
+      } else if (c == 'o') {
+        color = outline;
+      } else if (c == 'M') {
+        color = METAL[medal][0];
+      } else if (c == 'H') {
+        color = METAL[medal][1];
+      } else if (c == 'D') {
+        color = METAL[medal][2];
+      } else {
+        color = c == 'R' ? ribbon_r : ribbon_b;
+      }
+      DrawRectangle((int)(x + (float)col * scale),
+                    (int)(y + (float)row * scale), (int)scale, (int)scale,
+                    color);
+    }
+  }
+}
+
+const char *ui_medal_name(Medal medal) {
+  switch (medal) {
+  case MEDAL_GOLD:
+    return "Gold";
+  case MEDAL_SILVER:
+    return "Silver";
+  case MEDAL_BRONZE:
+    return "Bronze";
+  case MEDAL_NONE:
+    break;
+  }
+  return "";
+}
+
 static const Color TOUCH_FILL = {38, 28, 48, 90};
 static const Color TOUCH_HELD = {255, 255, 255, 110};
 static const Color TOUCH_EDGE = {255, 255, 255, 150};

@@ -1,5 +1,6 @@
 title: Frost Climb
 theme: snow
+par: 30
 ---
                               $                                .
                   o o o  b                                     .

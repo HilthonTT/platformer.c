@@ -2,6 +2,7 @@
 
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const char *const THEME_NAMES[THEME_COUNT] = {
@@ -118,6 +119,14 @@ static bool parse_header_line(Level *level, char *line, const char **err) {
       *err = "unknown theme";
       return false;
     }
+  } else if (strcmp(key, "par") == 0) {
+    char *end;
+    long par = strtol(value, &end, 10);
+    if (end == value || *end != '\0' || par < 1 || par > LEVEL_MAX_PAR) {
+      *err = "par must be a number of seconds, 1 to 3599";
+      return false;
+    }
+    level->par = (int)par;
   } else {
     *err = "unknown header key";
     return false;
@@ -460,9 +469,40 @@ char level_cell_char(const Level *level, int x, int y) {
   return tile_char((Tile)level->tiles[y][x]);
 }
 
+int medal_time_ms(int par, Medal medal) {
+  switch (par > 0 ? medal : MEDAL_NONE) {
+  case MEDAL_GOLD:
+    return par * 1000;
+  case MEDAL_SILVER:
+    return par * 1500;
+  case MEDAL_BRONZE:
+    return par * 2000;
+  case MEDAL_NONE:
+    break;
+  }
+
+  return 0;
+}
+
+Medal medal_for_time(int par, int time_ms) {
+  for (Medal m = MEDAL_GOLD; m > MEDAL_NONE; m--) {
+    if (par > 0 && time_ms <= medal_time_ms(par, m)) {
+      return m;
+    }
+  }
+
+  return MEDAL_NONE;
+}
+
 bool level_format(const Level *level, char *out, int size) {
-  int len = snprintf(out, (size_t)size, "title: %s\ntheme: %s\n---\n",
-                     level->title, theme_name(level->theme));
+  int len = snprintf(out, (size_t)size, "title: %s\ntheme: %s\n", level->title,
+                     theme_name(level->theme));
+  if (level->par > 0 && len >= 0 && len < size) {
+    len += snprintf(out + len, (size_t)(size - len), "par: %d\n", level->par);
+  }
+  if (len >= 0 && len < size) {
+    len += snprintf(out + len, (size_t)(size - len), "---\n");
+  }
 
   static char row[LEVEL_MAX_WIDTH + 2];
   for (int y = 0; y < level->height && len >= 0 && len < size; y++) {

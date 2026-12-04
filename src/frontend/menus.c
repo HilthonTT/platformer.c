@@ -340,14 +340,36 @@ static void draw_card(App *app, int i) {
     ui_sprite(a, SHEET_TILES, SPRITE_FLAG, r.x + r.width - 46, r.y + 8, 2,
               WHITE);
   }
+  /* The medal for the best time, or an empty one still to win. */
+  if (level.par > 0) {
+    ui_medal(record != NULL ? medal_for_time(level.par, record->best_time_ms)
+                            : MEDAL_NONE,
+             r.x + 10, r.y + 8, 2);
+  }
 }
 
-/* One line about a finished level's records. */
-static void record_summary(const ProgressRecord *record, char *out, int size) {
+/* One line about a finished level's records; par is its gold time in
+   seconds, or 0. */
+static void record_summary(const ProgressRecord *record, int par, char *out,
+                           int size) {
   char time[16];
   ui_format_time(time, sizeof(time), (float)record->best_time_ms / 1000.0f);
-  int len = snprintf(out, (size_t)size, "Best %s   Score %d   Finished %dx",
-                     time, record->best_score, record->finishes);
+  int len = snprintf(out, (size_t)size, "Best %s", time);
+  if (par > 0 && len >= 0 && len < size) {
+    Medal medal = medal_for_time(par, record->best_time_ms);
+    if (medal == MEDAL_GOLD) {
+      len += snprintf(out + len, (size_t)(size - len), " (gold)");
+    } else {
+      char gold[16];
+      ui_format_time(gold, sizeof(gold), (float)par);
+      len += snprintf(out + len, (size_t)(size - len), " (gold %s)", gold);
+    }
+  }
+  if (len >= 0 && len < size) {
+    len +=
+        snprintf(out + len, (size_t)(size - len), "   Score %d   Finished %dx",
+                 record->best_score, record->finishes);
+  }
   if (record->fewest_deaths >= 0 && len >= 0 && len < size) {
     snprintf(out + len, (size_t)(size - len), "   Fewest deaths %d",
              record->fewest_deaths);
@@ -377,10 +399,17 @@ static void draw_levels(App *app) {
   int sel = app->levels_cursor;
   const ProgressRecord *record = progress_find(levels_key(sel));
   char text[128];
+  static Level level;
+  int par = level_parse(&level, levels_get(sel), NULL) ? level.par : 0;
   if (!app_level_unlocked(app, sel)) {
     snprintf(text, sizeof(text), "Finish level %d to unlock this one", sel);
   } else if (record != NULL) {
-    record_summary(record, text, sizeof(text));
+    record_summary(record, par, text, sizeof(text));
+  } else if (par > 0) {
+    char gold[16];
+    ui_format_time(gold, sizeof(gold), (float)par);
+    snprintf(text, sizeof(text), "Not finished yet   Gold medal under %s",
+             gold);
   } else {
     snprintf(text, sizeof(text), "Not finished yet");
   }

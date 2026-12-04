@@ -185,6 +185,7 @@ static void test_every_level_parses(void) {
     EXPECT(ok);
     EXPECT(strcmp(level.title, "Untitled") != 0);
     EXPECT_EQ(level.gem_count, 3);
+    EXPECT(level.par > 0);
     EXPECT(level.height * TILE_SIZE >= 15 * TILE_SIZE);
   }
 }

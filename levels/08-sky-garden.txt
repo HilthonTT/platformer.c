@@ -1,5 +1,6 @@
 title: Sky Garden
 theme: grass
+par: 40
 ---
                             $                                                                                .
                                                         b                                                    .

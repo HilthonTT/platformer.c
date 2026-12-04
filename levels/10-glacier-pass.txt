@@ -1,5 +1,6 @@
 title: Glacier Pass
 theme: snow
+par: 60
 ---
                                                        $               .
                                                           o o o        .

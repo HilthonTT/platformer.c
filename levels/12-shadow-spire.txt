@@ -1,5 +1,6 @@
 title: Shadow Spire
 theme: castle
+par: 45
 ---
                                                                                           B                            .
                                                                                           B                            .

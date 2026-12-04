@@ -1,5 +1,6 @@
 title: Sugar Rush
 theme: candy
+par: 20
 ---
                                                                                                .
                                                        $                                       .

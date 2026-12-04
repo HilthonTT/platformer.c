@@ -62,6 +62,30 @@ static void test_rejects_bad_levels(void) {
   EXPECT(!level_parse(&level, "theme: lava\n---\nP D\n###\n", &err));
   EXPECT(!level_parse(&level, "colour: red\n---\nP D\n###\n", &err));
   EXPECT(!level_parse(&level, "---\nP $$$$$$$$$ D\n", &err));
+  EXPECT(!level_parse(&level, "par: 0\n---\nP D\n###\n", &err));
+  EXPECT(!level_parse(&level, "par: soon\n---\nP D\n###\n", &err));
+  EXPECT(!level_parse(&level, "par: 30s\n---\nP D\n###\n", &err));
+  EXPECT(!level_parse(&level, "par: 3600\n---\nP D\n###\n", &err));
+}
+
+static void test_par_and_medals(void) {
+  EXPECT(level_parse(&level, "par: 40\n---\nP D\n###\n", NULL));
+  EXPECT_EQ(level.par, 40);
+  EXPECT(level_parse(&level, "---\nP D\n###\n", NULL));
+  EXPECT_EQ(level.par, 0);
+
+  EXPECT_EQ(medal_for_time(40, 39000), MEDAL_GOLD);
+  EXPECT_EQ(medal_for_time(40, 40000), MEDAL_GOLD);
+  EXPECT_EQ(medal_for_time(40, 40001), MEDAL_SILVER);
+  EXPECT_EQ(medal_for_time(40, 60000), MEDAL_SILVER);
+  EXPECT_EQ(medal_for_time(40, 60001), MEDAL_BRONZE);
+  EXPECT_EQ(medal_for_time(40, 80000), MEDAL_BRONZE);
+  EXPECT_EQ(medal_for_time(40, 80001), MEDAL_NONE);
+  /* No par, no medals. */
+  EXPECT_EQ(medal_for_time(0, 1), MEDAL_NONE);
+  EXPECT_EQ(medal_time_ms(0, MEDAL_GOLD), 0);
+  EXPECT_EQ(medal_time_ms(40, MEDAL_NONE), 0);
+  EXPECT_EQ(medal_time_ms(40, MEDAL_SILVER), 60000);
 }
 
 static void test_theme_names_round_trip(void) {
@@ -74,7 +98,7 @@ static void test_theme_names_round_trip(void) {
 
 static bool same_level(const Level *a, const Level *b) {
   if (strcmp(a->title, b->title) != 0 || a->theme != b->theme ||
-      a->width != b->width || a->height != b->height ||
+      a->par != b->par || a->width != b->width || a->height != b->height ||
       a->start_x != b->start_x || a->start_y != b->start_y ||
       a->spawn_count != b->spawn_count || a->gem_count != b->gem_count ||
       a->coin_count != b->coin_count) {
@@ -100,7 +124,7 @@ static void test_format_round_trips(void) {
   static char text[LEVEL_MAX_WIDTH * LEVEL_MAX_HEIGHT * 2 + 256];
 
   EXPECT(level_parse(&original,
-                     "title: Edges\n---\n"
+                     "title: Edges\npar: 12\n---\n"
                      "\n"
                      "P  o   \n"
                      "\n"
@@ -169,6 +193,7 @@ int main(void) {
   RUN_TEST(test_rejects_bad_levels);
   RUN_TEST(test_theme_names_round_trip);
   RUN_TEST(test_format_round_trips);
+  RUN_TEST(test_par_and_medals);
   RUN_TEST(test_draft_accepts_unfinished_maps);
   RUN_TEST(test_full_height_map_with_trailing_blank_lines);
 

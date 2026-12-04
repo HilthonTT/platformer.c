@@ -426,7 +426,8 @@ static Rectangle overlay_panel(const App *app) {
   if (app->play.overlay == OVERLAY_GAME_OVER) {
     return (Rectangle){cx - 230, 190, 460, 320};
   }
-  return (Rectangle){cx - 260, 60, 520, 600};
+  /* Tall enough for the results, a line under them and three buttons. */
+  return (Rectangle){cx - 260, 40, 520, 640};
 }
 
 static Rectangle overlay_button(const App *app, int i, int count) {
@@ -770,6 +771,14 @@ void play_draw_ui(App *app) {
   } else {
     ui_text_centered("LEVEL COMPLETE", cx, panel.y + 34, 40, UI_ACCENT);
 
+    /* This run's medal, beside the gems. */
+    int par = app->level.par;
+    int time_ms = (int)lroundf(g->time * 1000.0f);
+    Medal medal = medal_for_time(par, time_ms);
+    if (par > 0) {
+      ui_medal(medal, panel.x + 48, panel.y + 90, 4);
+    }
+
     for (int i = 0; i < g->level.gem_count; i++) {
       bool have = (g->gems & (1u << i)) != 0;
       float gx = cx - (float)g->level.gem_count * 32 + (float)i * 64 + 5;
@@ -777,16 +786,18 @@ void play_draw_ui(App *app) {
                 have ? WHITE : (Color){255, 255, 255, 70});
     }
 
-    Rectangle box = {panel.x + 40, panel.y + 160, panel.width - 80, 196};
+    /* One line of results every 32 units; the last is the medal, if the
+       level has a par time. */
+    Rectangle box = {panel.x + 40, panel.y + 160, panel.width - 80, 190};
     ui_panel(a, box, UI_PANEL_INSET);
-    float y = box.y + 28;
+    float y = box.y + 24;
     bool first = (ps->new_best & PROGRESS_FIRST) != 0;
     ui_format_time(text, sizeof(text), g->time);
     stat_line("Time", text, box, y,
               !first && (ps->new_best & PROGRESS_BEST_TIME));
     int total = coin_total(&app->level);
     snprintf(text, sizeof(text), "%d / %d", g->coins, total);
-    stat_line("Coins", text, box, y + 36,
+    stat_line("Coins", text, box, y + 32,
               !first && (ps->new_best & PROGRESS_MOST_COINS));
     /* The share of coins found, in the big pixel digits, beside the
        panel. */
@@ -798,11 +809,23 @@ void play_draw_ui(App *app) {
                     panel.y + 96, true, 2, WHITE);
     }
     snprintf(text, sizeof(text), "%d", g->deaths);
-    stat_line("Deaths", text, box, y + 72,
+    stat_line("Deaths", text, box, y + 64,
               !first && (ps->new_best & PROGRESS_FEWEST_DEATHS));
     snprintf(text, sizeof(text), "%d", g->score);
-    stat_line("Score", text, box, y + 108,
+    stat_line("Score", text, box, y + 96,
               !first && (ps->new_best & PROGRESS_BEST_SCORE));
+    /* What this run won, and how fast gold is if it was not gold. */
+    if (par > 0) {
+      char goal[16];
+      ui_format_time(goal, sizeof(goal), (float)par);
+      if (medal == MEDAL_GOLD) {
+        snprintf(text, sizeof(text), "Gold");
+      } else {
+        snprintf(text, sizeof(text), "%s (gold in %s)",
+                 medal == MEDAL_NONE ? "None" : ui_medal_name(medal), goal);
+      }
+      stat_line("Medal", text, box, y + 128, false);
+    }
 
     if (!first && (ps->new_best & (PROGRESS_BEST_TIME | PROGRESS_BEST_SCORE |
                                    PROGRESS_NEW_GEM)) != 0) {

@@ -1,5 +1,6 @@
 title: Cactus Canyon
 theme: sand
+par: 30
 ---
                                                                                                     B          .
                                                                                                     B          .

@@ -1,5 +1,6 @@
 title: Pumpkin Patch
 theme: farm
+par: 30
 ---
                                                B                                                   .
                                                B                      $    o o o                   .

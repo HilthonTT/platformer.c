@@ -28,6 +28,8 @@ typedef struct {
 typedef struct {
   char title[LEVEL_TITLE_MAX];
   Theme theme;
+  /* The level's par time, kept as it was loaded; 0 for none. */
+  int par;
   int width;
   int height;
   /* The map, one level character per cell, and the back layer behind

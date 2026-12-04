@@ -7,6 +7,7 @@
 
      title: Green Hills
      theme: grass
+     par: 30
      ---
      #  ground          B  block           =  one-way platform
      H  ladder          ^  spikes          ~  water
@@ -21,6 +22,8 @@
      C  crusher       h  hopper            W  big walker (two stomps)
      l  lever         u  button
      space or .  empty
+
+   par, optional, is the time in seconds a finish earns a gold medal in.
 
    Rows may differ in length; short rows are padded with empty tiles.
 
@@ -47,6 +50,8 @@ enum {
   LEVEL_MAX_SPAWNS = 1024,
   LEVEL_TITLE_MAX = 48,
   LEVEL_MAX_GEMS = 8,
+  /* The longest par time, in seconds. */
+  LEVEL_MAX_PAR = 3599,
 };
 
 typedef enum {
@@ -109,6 +114,8 @@ typedef struct {
 typedef struct {
   char title[LEVEL_TITLE_MAX];
   Theme theme;
+  /* Seconds for a gold medal, or 0 for a level without medals. */
+  int par;
   int width;
   int height;
   unsigned char tiles[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
@@ -157,6 +164,23 @@ bool tile_is_solid(Tile tile);
 /* A tile the player can stand on but pass up through. Not ladders, whose
    top rung only is one-way. */
 bool tile_is_one_way(Tile tile);
+
+/* A medal for a finishing time: gold within the level's par time, silver
+   within one and a half times it, bronze within twice it. */
+typedef enum {
+  MEDAL_NONE,
+  MEDAL_BRONZE,
+  MEDAL_SILVER,
+  MEDAL_GOLD,
+} Medal;
+
+/* The medal a finish in time_ms earns for a level with par seconds; none if
+   par is 0. */
+Medal medal_for_time(int par, int time_ms);
+
+/* The slowest finish, in milliseconds, that earns medal for a level with par
+   seconds, or 0 for MEDAL_NONE or no par. */
+int medal_time_ms(int par, Medal medal);
 
 const char *theme_name(Theme theme);
 
