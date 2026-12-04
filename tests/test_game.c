@@ -713,6 +713,151 @@ static void test_turret_can_be_stomped(void) {
   EXPECT(!saw(EVENT_SHOOT));
 }
 
+static Entity *first_of(EntityType type) {
+  for (int i = 0; i < game.entity_count; i++) {
+    if (game.entities[i].type == type) {
+      return &game.entities[i];
+    }
+  }
+  return NULL;
+}
+
+static void test_red_walker_charges_but_not_off_ledges(void) {
+  load("---\n"
+       "P     R  D\n"
+       "##########\n");
+  Entity *red = first_of(ENT_RED_WALKER);
+  float start = red->x;
+  run(NONE, 30);
+  /* It saw the player and ran at them, faster than a walker walks. */
+  EXPECT(red->index == 1);
+  EXPECT(start - red->x > 30 * GAME_DT * 60.0f);
+
+  load("---\n"
+       "P   ##   R  D\n"
+       "##  #########\n");
+  red = first_of(ENT_RED_WALKER);
+  run(NONE, 400);
+  /* The wall hides the player: no charge. */
+  EXPECT(red->index == 0);
+
+  load("---\n"
+       "P      R  D\n"
+       "###  ######\n");
+  red = first_of(ENT_RED_WALKER);
+  run(NONE, 400);
+  /* Charging, it stops at the ledge rather than falling. */
+  EXPECT(red->alive);
+  EXPECT(red->x >= 5 * TILE_SIZE - 1);
+}
+
+static void test_ghost_hides_while_watched(void) {
+  load("---\n"
+       "P      D\n"
+       "        \n"
+       "########\n");
+  /* A ghost to the player's right, while they face right. */
+  Entity *ghost = &game.entities[game.entity_count++];
+  *ghost = (Entity){.type = ENT_GHOST,
+                    .alive = true,
+                    .w = 14,
+                    .h = 10,
+                    .x = 5 * TILE_SIZE,
+                    .y = 0,
+                    .home_x = 5 * TILE_SIZE};
+  game.player.facing = 1;
+  float x = ghost->x;
+  run(NONE, 120);
+  EXPECT(ghost->index == 1);
+  EXPECT(fabsf(ghost->x - x) < 0.01f);
+
+  /* Facing away, it comes closer. */
+  run(LEFT, 1);
+  run(NONE, 60);
+  EXPECT(ghost->index == 0);
+  EXPECT(ghost->x < x);
+}
+
+static void test_pumpkin_wakes_and_rolls_off_ledges(void) {
+  /* Far away it sleeps. */
+  load("---\n"
+       "P                J  D\n"
+       "#####################\n");
+  run(NONE, 120);
+  EXPECT(first_of(ENT_PUMPKIN)->index == 0);
+  EXPECT(!saw(EVENT_PUMPKIN_WAKE));
+
+  load("---\n"
+       "P    J      D\n"
+       "###  ########\n"
+       "             \n"
+       "             \n"
+       "#############\n");
+  Entity *pumpkin = first_of(ENT_PUMPKIN);
+  game.player.invulnerable = 10;
+  run(NONE, 60);
+  EXPECT(saw(EVENT_PUMPKIN_WAKE));
+  EXPECT(pumpkin->index == 2);
+  run(NONE, 120);
+  /* It rolled into the gap and fell. */
+  EXPECT(pumpkin->y > 2 * TILE_SIZE);
+}
+
+static void test_flame_jet_cycles(void) {
+  load("---\n"
+       "P   F   D\n"
+       "#########\n");
+  Entity *flame = first_of(ENT_FLAME);
+  bool off_safe = false;
+  bool lit = false;
+  int steps =
+      (int)((GAME_FLAME_OFF + GAME_FLAME_WARN + GAME_FLAME_ON) / GAME_DT) + 10;
+  for (int i = 0; i < steps; i++) {
+    run(NONE, 1);
+    if (flame->index == 0 && flame->h == 0) {
+      off_safe = true;
+    }
+    if (flame->index == 2 && flame->h > TILE_SIZE) {
+      lit = true;
+    }
+  }
+  EXPECT(off_safe);
+  EXPECT(lit);
+  EXPECT(saw(EVENT_FLAME));
+
+  /* Standing in it hurts. */
+  load("---\n"
+       "   PF   D\n"
+       "#########\n");
+  game.player.x = 4 * TILE_SIZE + 3;
+  run(NONE, steps);
+  EXPECT(saw(EVENT_HURT));
+}
+
+static void test_icicle_falls_breaks_and_grows_back(void) {
+  load("---\n"
+       "#########\n"
+       "    v   D\n"
+       "         \n"
+       "         \n"
+       "P        \n"
+       "#########\n");
+  Entity *icicle = first_of(ENT_ICICLE);
+  run(NONE, 60);
+  /* Not below it yet. */
+  EXPECT(icicle->index == 0);
+  game.player.invulnerable = 10;
+  game.player.x = 4 * TILE_SIZE + 3;
+  run(NONE, 1);
+  EXPECT(saw(EVENT_ICICLE_SHAKE));
+  run(NONE, 120);
+  EXPECT(saw(EVENT_ICICLE_BREAK));
+  EXPECT(icicle->index == 3);
+  game.player.x = 0;
+  run(NONE, (int)(3.5f / GAME_DT));
+  EXPECT(icicle->index == 0);
+}
+
 int main(void) {
   RUN_TEST(test_falls_and_lands);
   RUN_TEST(test_walks_until_a_wall);
@@ -751,6 +896,11 @@ int main(void) {
   RUN_TEST(test_shot_breaks_on_a_wall_and_slots_are_reused);
   RUN_TEST(test_shot_can_be_stomped);
   RUN_TEST(test_turret_can_be_stomped);
+  RUN_TEST(test_red_walker_charges_but_not_off_ledges);
+  RUN_TEST(test_ghost_hides_while_watched);
+  RUN_TEST(test_pumpkin_wakes_and_rolls_off_ledges);
+  RUN_TEST(test_flame_jet_cycles);
+  RUN_TEST(test_icicle_falls_breaks_and_grows_back);
 
   return TEST_REPORT();
 }

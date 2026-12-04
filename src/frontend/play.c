@@ -244,6 +244,25 @@ static void handle_event(App *app, const GameEvent *e) {
     spawn_particles(ps, e->x, e->y, 8, (Color){149, 154, 177, 255}, 60, 10,
                     200);
     break;
+  case EVENT_PUMPKIN_WAKE:
+    assets_play(a, SFX_CACKLE);
+    spawn_particles(ps, e->x, e->y, 6, (Color){255, 170, 60, 255}, 40, 20, 0);
+    break;
+  case EVENT_FLAME:
+    assets_play(a, SFX_FLAME);
+    spawn_particles(ps, e->x, e->y - 20, 8, (Color){255, 170, 60, 255}, 50, 60,
+                    -40);
+    break;
+  case EVENT_ICICLE_SHAKE:
+    assets_play(a, SFX_CRACK);
+    spawn_particles(ps, e->x, e->y, 3, (Color){220, 240, 255, 255}, 20, 0, 200);
+    break;
+  case EVENT_ICICLE_BREAK:
+    assets_play(a, SFX_KEY);
+    spawn_particles(ps, e->x, e->y, 14, (Color){200, 235, 255, 255}, 80, 60,
+                    400);
+    shake(app, 1);
+    break;
   case EVENT_WALL_JUMP:
     assets_play(a, SFX_JUMP);
     spawn_particles(ps, e->x, e->y, 6, (Color){235, 230, 225, 255}, 40, 10, 40);

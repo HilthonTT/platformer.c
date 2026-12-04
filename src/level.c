@@ -198,6 +198,8 @@ static bool spawn_for_char(char c, SpawnType *out) {
       {'M', SPAWN_PLATFORM_H}, {'V', SPAWN_PLATFORM_V}, {'*', SPAWN_DECOR},
       {'C', SPAWN_CRUSHER},    {'h', SPAWN_HOPPER},     {'W', SPAWN_BIG_WALKER},
       {'l', SPAWN_LEVER},      {'u', SPAWN_BUTTON},     {'T', SPAWN_TURRET},
+      {'R', SPAWN_RED_WALKER}, {'G', SPAWN_GHOST},      {'J', SPAWN_PUMPKIN},
+      {'F', SPAWN_FLAME},      {'v', SPAWN_ICICLE},
   };
 
   for (size_t i = 0; i < sizeof(MAP) / sizeof(MAP[0]); i++) {
@@ -447,7 +449,7 @@ static char tile_char(Tile tile) {
 }
 
 static char spawn_char(SpawnType type) {
-  static const char CHARS[] = "o$+kfScDwxbgMV*ChWluT";
+  static const char CHARS[] = "o$+kfScDwxbgMV*ChWluTRGJFv";
   return (int)type >= 0 && (size_t)type < sizeof(CHARS) - 1 ? CHARS[type] : ' ';
 }
 

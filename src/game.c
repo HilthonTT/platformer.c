@@ -62,6 +62,47 @@ static const float TURRET_RELOAD = 2.0f;
 static const float SHOT_SPEED = 80.0f;
 static const float SHOT_RANGE = 16.0f * (float)TILE_SIZE;
 static const int SHOT_SIZE = 8;
+/* A red walker strolls like a walker and charges a player it sees along its
+   row within RED_SIGHT. */
+static const float RED_SPEED = 32.0f;
+static const float RED_CHARGE_SPEED = 78.0f;
+static const float RED_SIGHT = 7.0f * (float)TILE_SIZE;
+/* A ghost hunts a player within GHOST_SIGHT, unless they face it. */
+static const float GHOST_SPEED = 30.0f;
+static const float GHOST_SIGHT = 9.0f * (float)TILE_SIZE;
+/* A pumpkin wakes when the player comes within PUMPKIN_SIGHT, and rolls
+   after PUMPKIN_WAKE seconds. */
+static const float PUMPKIN_SIGHT = 6.0f * (float)TILE_SIZE;
+static const float PUMPKIN_WAKE = 0.35f;
+static const float PUMPKIN_SPEED = 72.0f;
+/* An icicle falls on a player passing below within this far to either
+   side, after shaking for ICICLE_SHAKE seconds, and grows back after
+   ICICLE_REGROW. */
+static const float ICICLE_REACH = 1.4f * (float)TILE_SIZE;
+static const float ICICLE_SHAKE = 0.4f;
+static const float ICICLE_REGROW = 3.0f;
+
+/* Level spawns become entities of the same number. */
+_Static_assert((int)SPAWN_ICICLE == (int)ENT_ICICLE,
+               "SpawnType and EntityType must line up");
+
+/* A pumpkin's, flame jet's and icicle's index. */
+enum {
+  PUMPKIN_ASLEEP,
+  PUMPKIN_WAKING,
+  PUMPKIN_ROLLING,
+};
+enum {
+  FLAME_OFF,
+  FLAME_WARN,
+  FLAME_ON,
+};
+enum {
+  ICICLE_HANGING,
+  ICICLE_SHAKING,
+  ICICLE_FALLING,
+  ICICLE_GONE,
+};
 
 /* A crusher's index. */
 enum {
@@ -226,6 +267,24 @@ static void spawn_entity(Game *game, const Spawn *spawn, int *gem_slot) {
     break;
   case ENT_SHOT:
     e.x = tx, e.y = ty, e.w = (float)SHOT_SIZE, e.h = (float)SHOT_SIZE;
+    break;
+  case ENT_RED_WALKER:
+    e.x = tx + 2, e.y = ty + 7, e.w = 14, e.h = 11;
+    break;
+  case ENT_GHOST:
+    e.x = tx + 2, e.y = ty + 4, e.w = 14, e.h = 10;
+    break;
+  case ENT_PUMPKIN:
+    e.x = tx + 2, e.y = ty + 4, e.w = 14, e.h = 14;
+    break;
+  case ENT_FLAME:
+    /* Its box grows with the flame; while off it touches nothing. Jets side
+       by side take turns. */
+    e.x = tx + 4, e.y = ty + T, e.w = 10, e.h = 0;
+    e.timer = GAME_FLAME_OFF * (float)(spawn->x % 3) / 3.0f;
+    break;
+  case ENT_ICICLE:
+    e.x = tx + 5, e.y = ty, e.w = 8, e.h = 14;
     break;
   }
 
@@ -973,6 +1032,160 @@ static void update_turret(Game *game, Entity *e) {
   }
 }
 
+/* Whether the player stands about level with e and in sight along its
+   row, within reach. */
+static bool sees_player_on_row(const Game *game, const Entity *e, float reach) {
+  const Player *p = &game->player;
+  float px = p->x + PW / 2;
+  float ex = e->x + e->w / 2;
+  float feet = p->y + PH;
+  float bottom = e->y + e->h;
+  return game->status == GAME_PLAYING && fabsf(px - ex) < reach &&
+         fabsf(feet - bottom) < T * 0.75f &&
+         clear_row(game, tile_of(bottom - 1), tile_of(ex), tile_of(px));
+}
+
+static void update_red_walker(Game *game, Entity *e) {
+  bool charging = sees_player_on_row(game, e, RED_SIGHT);
+  e->index = charging;
+  if (charging) {
+    e->dir = game->player.x + PW / 2 < e->x + e->w / 2 ? -1 : 1;
+    /* At a ledge it waits, glaring, rather than running off or away. */
+    if (e->vy == 0 && ledge_ahead(game, e, 1)) {
+      fall(game, e);
+      return;
+    }
+    walk(game, e, RED_CHARGE_SPEED);
+    fall(game, e);
+    return;
+  }
+  update_walker(game, e, RED_SPEED);
+}
+
+static void update_ghost(Game *game, Entity *e) {
+  const Player *p = &game->player;
+  float dx = p->x + PW / 2 - (e->x + e->w / 2);
+  float dy = p->y + PH / 2 - (e->y + e->h / 2);
+  float dist = sqrtf(dx * dx + dy * dy);
+  bool hunting = game->status == GAME_PLAYING && dist < GHOST_SIGHT;
+  /* Shy: it holds still while the player faces it. */
+  bool watched = hunting && (dx < 0) == (p->facing > 0);
+  e->index = watched;
+  if (hunting && !watched && dist > 1) {
+    e->dir = dx < 0 ? -1 : 1;
+    e->home_x += dx / dist * GHOST_SPEED * GAME_DT;
+    e->home_y += dy / dist * GHOST_SPEED * GAME_DT;
+  }
+  e->x = e->home_x;
+  e->y = e->home_y + sinf(e->t * 2.5f) * 3.0f;
+}
+
+static void update_pumpkin(Game *game, Entity *e) {
+  switch (e->index) {
+  case PUMPKIN_ASLEEP: {
+    const Player *p = &game->player;
+    float dx = p->x + PW / 2 - (e->x + e->w / 2);
+    if (game->status == GAME_PLAYING && fabsf(dx) < PUMPKIN_SIGHT &&
+        fabsf(p->y + PH - (e->y + e->h)) < 2 * T) {
+      e->index = PUMPKIN_WAKING;
+      e->timer = PUMPKIN_WAKE;
+      e->dir = dx < 0 ? -1 : 1;
+      emit(game, EVENT_PUMPKIN_WAKE, e->x + e->w / 2, e->y);
+    }
+    fall(game, e);
+    break;
+  }
+  case PUMPKIN_WAKING:
+    if (e->timer <= 0) {
+      e->index = PUMPKIN_ROLLING;
+    }
+    fall(game, e);
+    break;
+  default:
+    /* Rolls on, turning only at walls: off a ledge it falls. */
+    walk(game, e, PUMPKIN_SPEED);
+    fall(game, e);
+    break;
+  }
+}
+
+static void update_flame(Game *game, Entity *e) {
+  if (e->timer <= 0) {
+    if (e->index == FLAME_OFF) {
+      e->index = FLAME_WARN;
+      e->timer = GAME_FLAME_WARN;
+    } else if (e->index == FLAME_WARN) {
+      e->index = FLAME_ON;
+      e->timer = GAME_FLAME_ON;
+      emit(game, EVENT_FLAME, e->x + e->w / 2, (float)e->ty * T + T);
+    } else {
+      e->index = FLAME_OFF;
+      e->timer = GAME_FLAME_OFF;
+    }
+  }
+
+  /* Alight, the flame shoots up two tiles in a moment; otherwise it
+     touches nothing. */
+  float bottom = (float)e->ty * T + T;
+  float height = 0;
+  if (e->index == FLAME_ON) {
+    float lit = GAME_FLAME_ON - e->timer;
+    height = 2 * T * fminf(1.0f, lit / 0.1f);
+  }
+  e->y = bottom - height;
+  e->h = height;
+}
+
+static void update_icicle(Game *game, Entity *e) {
+  switch (e->index) {
+  case ICICLE_HANGING: {
+    const Player *p = &game->player;
+    float px = p->x + PW / 2;
+    float ex = e->x + e->w / 2;
+    int col = tile_of(ex);
+    bool below = p->y > e->y + e->h - 2;
+    bool clear = true;
+    for (int ty = tile_of(e->y + e->h); ty < tile_of(p->y); ty++) {
+      clear = clear && !tile_is_solid(game_tile(game, col, ty));
+    }
+    if (game->status == GAME_PLAYING && fabsf(px - ex) < ICICLE_REACH &&
+        below && clear) {
+      e->index = ICICLE_SHAKING;
+      e->timer = ICICLE_SHAKE;
+      emit(game, EVENT_ICICLE_SHAKE, ex, e->y);
+    }
+    break;
+  }
+  case ICICLE_SHAKING:
+    if (e->timer <= 0) {
+      e->index = ICICLE_FALLING;
+      e->vy = 0;
+    }
+    break;
+  case ICICLE_FALLING: {
+    e->vy = fminf(e->vy + GRAVITY * GAME_DT, MAX_FALL);
+    float step = e->vy * GAME_DT;
+    if (box_hits_tiles(game, e->x, e->y + step, e->w, e->h, false) ||
+        e->y > (float)(game->level.height + 2) * T) {
+      emit(game, EVENT_ICICLE_BREAK, e->x + e->w / 2, e->y + e->h);
+      e->index = ICICLE_GONE;
+      e->timer = ICICLE_REGROW;
+      e->y = e->home_y;
+      e->vy = 0;
+    } else {
+      e->y += step;
+    }
+    break;
+  }
+  default:
+    if (e->timer <= 0) {
+      e->index = ICICLE_HANGING;
+      e->t = 0;
+    }
+    break;
+  }
+}
+
 static void update_shot(Game *game, Entity *e) {
   float step = e->vx * GAME_DT;
   if (box_hits_tiles(game, e->x + step, e->y, e->w, e->h, false)) {
@@ -1032,6 +1245,21 @@ static void update_entities(Game *game) {
       break;
     case ENT_SHOT:
       update_shot(game, e);
+      break;
+    case ENT_RED_WALKER:
+      update_red_walker(game, e);
+      break;
+    case ENT_GHOST:
+      update_ghost(game, e);
+      break;
+    case ENT_PUMPKIN:
+      update_pumpkin(game, e);
+      break;
+    case ENT_FLAME:
+      update_flame(game, e);
+      break;
+    case ENT_ICICLE:
+      update_icicle(game, e);
       break;
     case ENT_BAT: {
       float step = BAT_SPEED * GAME_DT * (float)e->dir;
@@ -1208,10 +1436,22 @@ static void touch_entity(Game *game, Entity *e, float prev_bottom, bool falling,
       hurt(game, ex);
     }
     break;
+  case ENT_FLAME:
+    hurt(game, ex);
+    break;
+  case ENT_ICICLE:
+    /* Gone, it is only waiting to grow back. */
+    if (e->index != ICICLE_GONE) {
+      hurt(game, ex);
+    }
+    break;
   case ENT_WALKER:
   case ENT_HOPPER:
   case ENT_BAT:
   case ENT_TURRET:
+  case ENT_RED_WALKER:
+  case ENT_GHOST:
+  case ENT_PUMPKIN:
     if (falling && prev_bottom <= e->y + 6) {
       e->dying = true;
       e->timer = DYING_TIME;

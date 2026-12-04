@@ -17,6 +17,17 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
   and fire a slow shot. Jump it, outrun it, or stomp it for a bounce that
   counts in a combo; turrets can be stomped too. Old Keep, Assembly Line,
   Furnace Works and Shadow Spire have them.
+- Five more enemies. Red walkers (`R`) charge when they see you along
+  their row, but stop at ledges. Ghosts (`G`) drift after you through
+  walls, but freeze and hide their faces while you look at them. Pumpkins
+  (`J`) sit still like the farm's other pumpkins until you come near, then
+  light up and roll at you, off ledges too. Flame jets (`F`) sputter, then
+  shoot a flame two tiles high, in turns. Icicles (`v`) shake when you pass
+  below, fall and shatter, and grow back a few seconds later. All of them
+  are in the editor's palette and in the built-in levels: icicles in Frost
+  Climb and Glacier Pass, pumpkins in Pumpkin Patch, flame jets in
+  Assembly Line and Furnace Works, ghosts in Old Keep and Shadow Spire,
+  and red walkers in Dune Hop, Sugar Rush and Cactus Canyon.
 - A 13th level, Chimney Rise, built around wall jumps and stomp combos.
 - Medals: every level has a par time, and finishing within it earns gold,
   within one and a half times it silver, and within twice it bronze. The

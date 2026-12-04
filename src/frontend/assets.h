@@ -18,6 +18,8 @@ typedef enum {
   /* Input prompts, white and black. */
   SHEET_PROMPTS,
   SHEET_PROMPTS_DARK,
+  /* The characters with blue made red when loaded, for the red walker. */
+  SHEET_CHARACTERS_RED,
   SHEET_COUNT,
 } Sheet;
 
@@ -65,6 +67,10 @@ typedef enum {
   /* A turret winding up, and firing. */
   SFX_TURRET_WARN,
   SFX_SHOOT,
+  /* A pumpkin's cackle, a flame's whoosh, an icicle's crack. */
+  SFX_CACKLE,
+  SFX_FLAME,
+  SFX_CRACK,
   /* Four footsteps, played in turn. */
   SFX_STEP,
   SFX_STEP_LAST = SFX_STEP + 3,

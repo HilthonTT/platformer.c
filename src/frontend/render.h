@@ -61,8 +61,11 @@ const char *render_stamp_name(Theme theme, char c);
 void render_stamp_icon(const Assets *assets, Theme theme, char c, float x,
                        float y, float size);
 
-/* A turret, as the editor shows it: a tile-sized picture scaled by scale
-   with its top-left at (x, y). */
-void render_turret_icon(float x, float y, float scale, unsigned char alpha);
+/* Draws the picture of a piece that has no plain sprite (a turret, red
+   walker, ghost, pumpkin, flame jet or icicle), for the editor: scale
+   times its size, the middle of its bottom edge at (cx, bottom). Returns
+   false, drawing nothing, for any other character. */
+bool render_piece_icon(const Assets *assets, char c, float cx, float bottom,
+                       float scale, unsigned char alpha);
 
 #endif

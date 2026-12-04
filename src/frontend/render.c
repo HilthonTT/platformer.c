@@ -1434,18 +1434,26 @@ static void draw_water(const Assets *assets, const ThemeArt *art,
 
 /* Draws a 24 pixel character sprite standing on the bottom of the box
    (x, y, w, h), centred. */
-static void draw_character(const Assets *assets, int sprite, float x, float y,
-                           float w, float h, bool flip, float sx, float sy,
-                           Color tint) {
-  float size = (float)assets_tile_size(SHEET_CHARACTERS);
+/* A character from sheet, one of the character sheets, standing in the
+   box (x, y, w, h). */
+static void draw_character_from(const Assets *assets, Sheet sheet, int sprite,
+                                float x, float y, float w, float h, bool flip,
+                                float sx, float sy, Color tint) {
+  float size = (float)assets_tile_size(sheet);
   float left = x + w / 2 - size / 2;
   float top = y + h - size;
   if (sx == 1.0f && sy == 1.0f) {
-    assets_draw(assets, SHEET_CHARACTERS, sprite, left, top, flip, tint);
+    assets_draw(assets, sheet, sprite, left, top, flip, tint);
   } else {
-    assets_draw_scaled(assets, SHEET_CHARACTERS, sprite, left, top, flip, sx,
-                       sy, tint);
+    assets_draw_scaled(assets, sheet, sprite, left, top, flip, sx, sy, tint);
   }
+}
+
+static void draw_character(const Assets *assets, int sprite, float x, float y,
+                           float w, float h, bool flip, float sx, float sy,
+                           Color tint) {
+  draw_character_from(assets, SHEET_CHARACTERS, sprite, x, y, w, h, flip, sx,
+                      sy, tint);
 }
 
 static void draw_spinning(const Assets *assets, Sheet sheet, int sprite,
@@ -1527,9 +1535,182 @@ static void draw_turret(float x, float y, bool flip, float scale, float sy,
               (int)(sizeof(inks) / sizeof(inks[0])));
 }
 
-void render_turret_icon(float x, float y, float scale, unsigned char alpha) {
-  draw_turret(floorf(x), floorf(y) + (T - (float)TURRET_ROWS) * scale, false,
-              scale, 1, 0, alpha);
+/* ---- Icicles and flame jets, also drawn pixel by pixel ---- */
+
+static const char *const ICICLE_ART[] = {
+    "oooooooo", "oWWLLLMo", ".oWLLMo.", ".oWLLMo.", ".oLLLMo.", "..oLLo..",
+    "..oWLo..", "..oLMo..", "..oLMo..", "..oLo...", "..oLo...", "...o....",
+};
+
+enum { ICICLE_ROWS = (int)(sizeof(ICICLE_ART) / sizeof(ICICLE_ART[0])) };
+
+/* An icicle hanging with its top-left at (x, y), grown by grown (0 to 1)
+   from its top. */
+static void draw_icicle(float x, float y, float scale, float grown,
+                        unsigned char alpha) {
+  const PixelInk inks[] = {
+      {'o', {78, 120, 160, alpha}},
+      {'W', {255, 255, 255, alpha}},
+      {'L', {190, 230, 250, alpha}},
+      {'M', {120, 190, 230, alpha}},
+  };
+  float lift = (float)ICICLE_ROWS * scale * (1.0f - grown);
+  draw_pixels(ICICLE_ART, ICICLE_ROWS, x, y - lift, false, scale, grown, inks,
+              (int)(sizeof(inks) / sizeof(inks[0])));
+}
+
+static const char *const VENT_ART[] = {
+    "..oooooooooooooo..",
+    ".oLMoMMoMMoMMoMLo.",
+    "oLMMMMMMMMMMMMMMSo",
+    "oooooooooooooooooo",
+};
+
+/* A flame jet's vent at the bottom of the tile at (x, bottom - T), and its
+   flame height pixels tall above it; a small sputter while warning. */
+static void draw_flame(float x, float bottom, float scale, float height,
+                       bool warn, float time, unsigned char alpha) {
+  const PixelInk inks[] = {
+      {'o', {67, 74, 95, alpha}},
+      {'L', {220, 225, 231, alpha}},
+      {'M', {149, 154, 177, alpha}},
+      {'S', {116, 122, 144, alpha}},
+  };
+  float cx = x + 9 * scale;
+  float base = bottom - 3 * scale;
+  if (warn) {
+    height = (3.0f + 3.0f * fabsf(sinf(time * 37.0f))) * scale;
+  }
+  /* Layers from the outside in, each narrower towards the top and
+     flickering row by row. */
+  static const Color LAYERS[3] = {
+      {255, 110, 40, 255}, {255, 196, 60, 255}, {255, 246, 200, 255}};
+  static const float WIDTHS[3] = {10, 6, 3};
+  for (int layer = 0; layer < 3 && height > 0; layer++) {
+    float top = base - height * (1.0f - 0.25f * (float)layer);
+    for (float y = floorf(top); y < base; y += scale) {
+      float k = (base - y) / (base - top);
+      float flicker =
+          floorf(sinf(time * 31.0f + y * 0.7f + (float)layer) * 1.5f * scale) /
+          scale;
+      float w =
+          fmaxf(scale, (WIDTHS[layer] * (1.0f - 0.7f * k) + flicker) * scale);
+      Color c = LAYERS[layer];
+      c.a = alpha;
+      DrawRectangleRec((Rectangle){floorf(cx - w / 2), y, floorf(w), scale}, c);
+    }
+  }
+  draw_pixels(VENT_ART, 4, x, bottom - 4 * scale, false, scale, 1, inks,
+              (int)(sizeof(inks) / sizeof(inks[0])));
+}
+
+/* A sprite from a sheet, tinted, scale times its size, with the middle of
+   its bottom edge at (cx, bottom). */
+static void draw_sheet_sprite(const Assets *assets, Sheet sheet, int sprite,
+                              float cx, float bottom, float scale, bool flip,
+                              Color tint) {
+  float size = (float)assets_tile_size(sheet);
+  int columns = (int)((float)assets->sheets[sheet].width / size);
+  Rectangle src = {(float)(sprite % columns) * size,
+                   (float)(sprite / columns) * size, flip ? -size : size, size};
+  Rectangle dest = {floorf(cx - size * scale / 2),
+                    floorf(bottom - size * scale), size * scale, size * scale};
+  DrawTexturePro(assets->sheets[sheet], src, dest, (Vector2){0, 0}, 0, tint);
+}
+
+/* A ghost, 16 by 16: a sheet with a wavy hem. Eyes and hands are drawn
+   over it, as they change. */
+static const char *const GHOST_ART[] = {
+    ".....oooooo.....", "...ooWWWWWWoo...", "..oWWWWWWWWLLo..",
+    ".oWWWWWWWWWWLLo.", ".oWWWWWWWWWWWLo.", "oWWWWWWWWWWWWWLo",
+    "oWWWWWWWWWWWWWLo", "oWWWWWWWWWWWWWLo", "oWWWWWWWWWWWWWLo",
+    "oWWWWWWWWWWWWWLo", "oWWWWWWWWWWWWLLo", "oWWWWWWWWWWWWLLo",
+    "oWWLWWWWLWWWWLLo", "oWLoLWWLoLWWLoLo", "oLo.oLLo.oLLo.oo",
+    ".o...oo...oo....",
+};
+
+enum { GHOST_ROWS = (int)(sizeof(GHOST_ART) / sizeof(GHOST_ART[0])) };
+
+/* A ghost with its top-left at (x, y), facing left unless flip. Shy, it
+   hides its face behind its hands. */
+static void draw_ghost(float x, float y, bool flip, float scale, float sy,
+                       bool shy, float time, unsigned char alpha) {
+  const PixelInk inks[] = {
+      {'o', {67, 74, 95, alpha}},
+      {'W', {246, 248, 255, alpha}},
+      {'L', {196, 206, 232, alpha}},
+  };
+  draw_pixels(GHOST_ART, GHOST_ROWS, x, y, flip, scale, sy, inks,
+              (int)(sizeof(inks) / sizeof(inks[0])));
+  if (sy < 1) {
+    return;
+  }
+  Color dark = {67, 74, 95, alpha};
+  Color blush = {255, 150, 170, alpha};
+  Color hand = {226, 232, 250, alpha};
+  /* Mirrored columns when facing right. */
+  float mid = x + 8 * scale;
+#define GHOST_PX(col, row, w, h, c)                                            \
+  DrawRectangleRec(                                                            \
+      (Rectangle){flip ? mid + (8 - (col) - (w)) * scale : x + (col) * scale,  \
+                  y + (row) * scale, (w) * scale, (h) * scale},                \
+      c)
+  if (shy) {
+    /* Hands over its eyes, peeking now and then. */
+    bool peek = fmodf(time, 2.2f) > 1.9f;
+    GHOST_PX(3, 6, 4, 3, dark);
+    GHOST_PX(8, 6, 4, 3, dark);
+    GHOST_PX(3, 6, 4, 2, hand);
+    GHOST_PX(8, 6, 4, 2, hand);
+    if (peek) {
+      GHOST_PX(4, 6, 1, 1, dark);
+    }
+    GHOST_PX(3, 10, 2, 1, blush);
+    GHOST_PX(11, 10, 2, 1, blush);
+  } else {
+    GHOST_PX(3, 5, 2, 4, dark);
+    GHOST_PX(8, 5, 2, 4, dark);
+    GHOST_PX(3, 5, 1, 1, hand);
+    GHOST_PX(8, 5, 1, 1, hand);
+    /* An open mouth. */
+    GHOST_PX(5, 10, 3, 2, dark);
+    GHOST_PX(2, 9, 1, 1, blush);
+    GHOST_PX(10, 9, 1, 1, blush);
+  }
+#undef GHOST_PX
+}
+enum { FARM_PUMPKIN = 4, FARM_JACK = 5 };
+
+bool render_piece_icon(const Assets *assets, char c, float cx, float bottom,
+                       float scale, unsigned char alpha) {
+  float x = floorf(cx - 9 * scale);
+  switch (c) {
+  case 'T':
+    draw_turret(x, bottom - (float)TURRET_ROWS * scale, false, scale, 1, 0,
+                alpha);
+    return true;
+  case 'F':
+    draw_flame(x, bottom, scale, 14 * scale, false, 0.3f, alpha);
+    return true;
+  case 'v':
+    draw_icicle(floorf(cx - 4 * scale), bottom - 16 * scale, scale, 1, alpha);
+    return true;
+  case 'J':
+    draw_sheet_sprite(assets, SHEET_FARM, FARM_JACK, cx, bottom, scale, false,
+                      (Color){255, 255, 255, alpha});
+    return true;
+  case 'R':
+    draw_sheet_sprite(assets, SHEET_CHARACTERS_RED, CHAR_WALKER, cx,
+                      bottom + 3 * scale, scale * 0.75f, false,
+                      (Color){255, 255, 255, alpha});
+    return true;
+  case 'G':
+    draw_ghost(floorf(cx - 8 * scale), bottom - 17 * scale, false, scale, 1,
+               false, 0, alpha);
+    return true;
+  default:
+    return false;
+  }
 }
 
 static const char *const SHOT_ART[] = {
@@ -1560,23 +1741,6 @@ static void draw_entity(const Assets *assets, const ThemeArt *art,
   float ty = (float)e->ty * T;
 
   switch (e->type) {
-  case ENT_TURRET: {
-    /* Glowing up to firing, with a shiver at the end; flattened when
-       stomped. */
-    float glow =
-        e->index == 1 ? 1.0f - fmaxf(0, e->timer) / GAME_TURRET_WARN : 0;
-    float shiver = glow > 0.6f ? floorf(sinf(time * 50.0f) + 0.5f) : 0;
-    float bottom = (float)e->ty * T + T;
-    if (!e->dying) {
-      draw_shadow(e->x + e->w / 2, bottom, e->w);
-    }
-    draw_turret((float)e->tx * T + shiver, bottom - (float)TURRET_ROWS,
-                e->dir < 0, 1, e->dying ? 0.45f : 1, glow, 255);
-    break;
-  }
-  case ENT_SHOT:
-    draw_shot(e);
-    break;
   case ENT_COIN:
     assets_draw(assets, SHEET_TILES,
                 frame(time + (float)e->tx * 0.1f, 5, 4) == 3 ? SPRITE_COIN_EDGE
@@ -1703,6 +1867,83 @@ static void draw_entity(const Assets *assets, const ThemeArt *art,
                 e->touching ? SPRITE_BUTTON_DOWN : SPRITE_BUTTON, tx, ty, false,
                 WHITE);
     break;
+  case ENT_TURRET: {
+    /* Glowing up to firing, with a shiver at the end; flattened when
+       stomped. */
+    float glow =
+        e->index == 1 ? 1.0f - fmaxf(0, e->timer) / GAME_TURRET_WARN : 0;
+    float shiver = glow > 0.6f ? floorf(sinf(time * 50.0f) + 0.5f) : 0;
+    float bottom = (float)e->ty * T + T;
+    if (!e->dying) {
+      draw_shadow(e->x + e->w / 2, bottom, e->w);
+    }
+    draw_turret((float)e->tx * T + shiver, bottom - (float)TURRET_ROWS,
+                e->dir < 0, 1, e->dying ? 0.45f : 1, glow, 255);
+    break;
+  }
+  case ENT_SHOT:
+    draw_shot(e);
+    break;
+  case ENT_RED_WALKER:
+    if (e->dying) {
+      draw_character_from(assets, SHEET_CHARACTERS_RED, CHAR_WALKER_FLAT, e->x,
+                          e->y, e->w, e->h, e->dir > 0, 1.2f, 0.5f, WHITE);
+    } else {
+      /* Charging, it scurries. */
+      draw_shadow(e->x + e->w / 2, e->y + e->h, e->w);
+      draw_character_from(assets, SHEET_CHARACTERS_RED,
+                          CHAR_WALKER + frame(e->t, e->index ? 14 : 5, 2), e->x,
+                          e->y - (e->index ? 1 : 0), e->w, e->h, e->dir > 0, 1,
+                          1, WHITE);
+    }
+    break;
+  case ENT_GHOST: {
+    /* Shy while watched: it hides its face and fades a little. */
+    unsigned char alpha = e->index ? 170 : 235;
+    float hover = e->index ? 0 : floorf(sinf(e->t * 3.0f) * 1.5f);
+    draw_ghost(floorf(e->x + e->w / 2 - 8), floorf(e->y + e->h - 14 + hover),
+               e->dir > 0, 1, e->dying ? 0.5f : 1, e->index != 0, e->t, alpha);
+    break;
+  }
+  case ENT_PUMPKIN: {
+    float cx = e->x + e->w / 2;
+    float bottom = e->y + e->h;
+    if (e->dying) {
+      assets_draw_scaled(assets, SHEET_FARM, FARM_JACK, cx - T / 2, bottom - T,
+                         false, 1.25f, 0.5f, WHITE);
+    } else if (e->index == 0) {
+      draw_sheet_sprite(assets, SHEET_FARM, FARM_PUMPKIN, cx, bottom, 1, false,
+                        WHITE);
+    } else if (e->index == 1) {
+      /* Waking: lit, and shivering. */
+      float shiver = floorf(sinf(time * 45.0f) + 0.5f);
+      draw_sheet_sprite(assets, SHEET_FARM, FARM_JACK, cx + shiver, bottom, 1,
+                        e->dir > 0, WHITE);
+    } else {
+      float angle = (e->x - e->home_x) / 7.0f * 57.3f;
+      draw_spinning(assets, SHEET_FARM, FARM_JACK, cx, bottom - T / 2, angle);
+    }
+    break;
+  }
+  case ENT_FLAME: {
+    float bottom = (float)e->ty * T + T;
+    draw_flame((float)e->tx * T, bottom, 1, e->h, e->index == 1, time, 255);
+    break;
+  }
+  case ENT_ICICLE: {
+    float x = (float)e->tx * T + 5;
+    if (e->index == 3) {
+      /* Growing back over the last half second. */
+      float grown = 1.0f - e->timer / 0.5f;
+      if (grown > 0) {
+        draw_icicle(x, (float)e->ty * T, 1, fminf(grown, 1), 255);
+      }
+    } else {
+      float shake = e->index == 1 ? floorf(sinf(time * 60.0f) + 0.5f) : 0;
+      draw_icicle(x + shake, e->y, 1, 1, 255);
+    }
+    break;
+  }
   case ENT_PLATFORM_H:
   case ENT_PLATFORM_V: {
     const int *mover = e->type == ENT_PLATFORM_H ? art->mover : art->mover_v;

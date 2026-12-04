@@ -34,6 +34,11 @@ enum {
 /* Seconds a turret glows before it fires. */
 #define GAME_TURRET_WARN 0.55f
 
+/* A flame jet's cycle: off, sputtering as a warning, then alight. */
+#define GAME_FLAME_OFF 1.6f
+#define GAME_FLAME_WARN 0.5f
+#define GAME_FLAME_ON 1.1f
+
 /* Seconds the game stays in GAME_DEAD before the player respawns. */
 #define GAME_RESPAWN_DELAY 1.25f
 
@@ -75,8 +80,23 @@ typedef enum {
   /* Sits still, turns to face the player and, when they are in range along
      its row, glows for a moment and fires a shot. It can be stomped. */
   ENT_TURRET,
+  /* A walker that charges when it sees the player along its row. */
+  ENT_RED_WALKER,
+  /* Floats after the player through walls, but holds still while they face
+     it. It can be stomped. */
+  ENT_GHOST,
+  /* Sits still until the player comes near, then rolls at them, off ledges
+     too. It can be stomped. */
+  ENT_PUMPKIN,
+  /* A vent in the floor that sputters, then shoots a flame two tiles high,
+     over and over. */
+  ENT_FLAME,
+  /* Hangs from a ceiling, shakes when the player passes below, falls and
+     shatters, and grows back a few seconds later. */
+  ENT_ICICLE,
   /* A turret's shot: flies straight until it hits a wall or goes far. It
-     hurts, but can be stomped from above. Not in level files. */
+     hurts, but can be stomped from above. Not in level files, so it comes
+     after every type that is. */
   ENT_SHOT,
 } EntityType;
 
@@ -102,8 +122,9 @@ typedef struct {
   int tx;
   int ty;
   /* Gem slot, whether a checkpoint is the active one or a lever is pulled,
-     a crusher's state, a big walker's stomps left or whether a turret is
-     about to fire. */
+     a crusher's state, a big walker's stomps left, whether a turret is
+     about to fire, a red walker is charging, a ghost is shy or a pumpkin is
+     awake, or a flame jet's or icicle's state. */
   int index;
   /* Whether the player overlapped it in the last step. */
   bool touching;
@@ -189,6 +210,12 @@ typedef enum {
   EVENT_SHOOT,
   /* A shot hit a wall and broke. */
   EVENT_SHOT_BREAK,
+  /* A pumpkin woke up, a flame jet lit, an icicle began to shake or broke
+     on the ground. */
+  EVENT_PUMPKIN_WAKE,
+  EVENT_FLAME,
+  EVENT_ICICLE_SHAKE,
+  EVENT_ICICLE_BREAK,
 } EventType;
 
 typedef struct {

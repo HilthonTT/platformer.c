@@ -29,7 +29,26 @@ static const SheetInfo SHEETS[SHEET_COUNT] = {
     [SHEET_BLOCKS_MARBLE] = SHEET(ASSET_BLOCKS_MARBLE_PNG, 18, 9),
     [SHEET_PROMPTS] = SHEET(ASSET_PROMPTS_PNG, 16, 34),
     [SHEET_PROMPTS_DARK] = SHEET(ASSET_PROMPTS_DARK_PNG, 16, 34),
+    [SHEET_CHARACTERS_RED] = SHEET(ASSET_CHARACTERS_PNG, 24, 9),
 };
+
+/* Makes the characters' clearly blue pixels red-orange for
+   SHEET_CHARACTERS_RED, keeping greys and outlines; other sheets are left
+   alone. */
+static void recolour(Image *image, Sheet sheet) {
+  if (sheet != SHEET_CHARACTERS_RED) {
+    return;
+  }
+  ImageFormat(image, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+  Color *pixels = image->data;
+  for (int i = 0; i < image->width * image->height; i++) {
+    Color c = pixels[i];
+    if (c.a != 0 && c.b > c.r + 40) {
+      pixels[i] = (Color){c.b, (unsigned char)(c.g * 55 / 100),
+                          (unsigned char)(c.r * 80 / 100), c.a};
+    }
+  }
+}
 
 typedef struct {
   const unsigned char *data;
@@ -180,7 +199,17 @@ static void make_sounds(Assets *a) {
                                {0, 0.12f, 240, 90, WAVE_SQUARE, 0.45f});
   a->gain[SFX_JUMP] = 0.7f;
   a->gain[SFX_COIN] = 0.7f;
+  a->sounds[SFX_CACKLE] = TONES({0, 0.08f, 420, 520, WAVE_SQUARE, 0.35f},
+                                {0.1f, 0.08f, 380, 480, WAVE_SQUARE, 0.35f},
+                                {0.2f, 0.14f, 340, 260, WAVE_SQUARE, 0.35f});
+  a->sounds[SFX_FLAME] = TONES({0, 0.45f, 0, 0, WAVE_NOISE, 0.35f},
+                               {0, 0.2f, 120, 60, WAVE_TRIANGLE, 0.4f});
+  a->sounds[SFX_CRACK] = TONES({0, 0.05f, 0, 0, WAVE_NOISE, 0.4f},
+                               {0.06f, 0.05f, 0, 0, WAVE_NOISE, 0.3f},
+                               {0, 0.12f, 1400, 700, WAVE_TRIANGLE, 0.3f});
   a->gain[SFX_TURRET_WARN] = 0.6f;
+  a->gain[SFX_FLAME] = 0.5f;
+  a->gain[SFX_CACKLE] = 0.7f;
   a->gain[SFX_SHOOT] = 0.8f;
 
   /* From the Kenney sound packs in assets/sounds. */
@@ -223,6 +252,7 @@ static void make_sounds(Assets *a) {
 void assets_load(Assets *a) {
   for (int i = 0; i < SHEET_COUNT; i++) {
     Image image = LoadImageFromMemory(".png", SHEETS[i].data, SHEETS[i].size);
+    recolour(&image, (Sheet)i);
     a->sheets[i] = LoadTextureFromImage(image);
     SetTextureFilter(a->sheets[i], TEXTURE_FILTER_POINT);
     UnloadImage(image);

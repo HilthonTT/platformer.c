@@ -22,6 +22,10 @@
      C  crusher       h  hopper            W  big walker (two stomps)
      l  lever         u  button
      T  turret: fires at the player along its row
+     R  red walker: charges along its row      G  ghost: drifts after the
+     J  pumpkin: rolls at the player when near    player while unwatched
+     F  flame jet: a floor vent that bursts into flame now and then
+     v  icicle: falls from the ceiling on the player passing below
      space or .  empty
 
    par, optional, is the time in seconds a finish earns a gold medal in.
@@ -105,6 +109,11 @@ typedef enum {
   SPAWN_LEVER,
   SPAWN_BUTTON,
   SPAWN_TURRET,
+  SPAWN_RED_WALKER,
+  SPAWN_GHOST,
+  SPAWN_PUMPKIN,
+  SPAWN_FLAME,
+  SPAWN_ICICLE,
 } SpawnType;
 
 typedef struct {

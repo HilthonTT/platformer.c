@@ -9,9 +9,9 @@ par: 30
                            o o o         B                                                     .
                                       $  B                                                     .
                         k       *       TB                                                     .
-                      ########H##########B        g                                            .
+                      ########H##########B        g                                 G          .
                               H          B                        b             $              .
-                              H          B                                                     .
+                              H          B                G                                    .
                         b     H      C   B                         o                   $       .
                               H          B     o o o                          =====            .
                               H          B                   !M         !                      .
