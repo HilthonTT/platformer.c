@@ -96,6 +96,9 @@ void assets_load(Assets *assets);
 
 void assets_unload(Assets *assets);
 
+/* Plays sfx at pitch times its normal pitch. */
+void assets_play_pitched(const Assets *a, Sfx sfx, float pitch);
+
 void assets_play(const Assets *assets, Sfx sfx);
 
 /* Plays the background music while on is set, at the current volume. Call

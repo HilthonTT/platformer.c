@@ -25,6 +25,9 @@ enum {
   SCORE_STOMP = 100,
   SCORE_BIG_STOMP = 250,
   SCORE_GEM = 500,
+  /* Stomps in a row without landing double the points, up to this many
+     times the first. */
+  SCORE_COMBO_MAX = 16,
 };
 
 /* Seconds the game stays in GAME_DEAD before the player respawns. */
@@ -127,6 +130,8 @@ typedef struct {
   /* Seconds after a wall jump during which running is ignored, so the
      push carries the player away from the wall. */
   float wall_lock;
+  /* Enemies stomped since the player last stood on something. */
+  int combo;
 } Player;
 
 typedef enum {
@@ -170,6 +175,10 @@ typedef struct {
   EventType type;
   float x;
   float y;
+  /* For EVENT_STOMP, the points it scored; 0 otherwise. */
+  int value;
+  /* For EVENT_STOMP, the stomps in a row so far; 0 otherwise. */
+  int combo;
 } GameEvent;
 
 typedef struct {

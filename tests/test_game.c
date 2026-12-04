@@ -537,6 +537,57 @@ static void test_wall_slide_slows_falling(void) {
   EXPECT(game.player.vy > 200.0f);
 }
 
+static void test_stomps_in_a_row_double(void) {
+  load("---\n"
+       "#P# D\n"
+       "# #\n"
+       "# #\n"
+       "#b#\n"
+       "# #\n"
+       "# #\n"
+       "# #\n"
+       "#b#\n"
+       "# #\n"
+       "# #\n"
+       "# #\n"
+       "#b#\n"
+       "# #\n"
+       "# #\n"
+       "###\n");
+  run(NONE, 400);
+  EXPECT_EQ(game.score, SCORE_STOMP + 2 * SCORE_STOMP + 4 * SCORE_STOMP);
+  EXPECT(game.player.on_ground);
+  EXPECT_EQ(game.player.combo, 0);
+  EXPECT_EQ(game.player.hp, GAME_MAX_HP);
+}
+
+static void test_two_enemies_stomped_at_once(void) {
+  load("---\n"
+       "P   \n"
+       "    \n"
+       "    \n"
+       "b  D\n"
+       "    \n"
+       "####\n");
+  /* A second bat a pixel above the first, and the player falling so that
+     one step brings their feet past both: the first stomp must not turn
+     the second into a hit from the side. */
+  game.entities[1] = game.entities[0];
+  game.entities[1].home_y -= 1;
+  game.entities[1].y -= 1;
+  game.entity_count = 2;
+  Entity *bat = &game.entities[0];
+  game.player.x = bat->x + 1;
+  game.player.y = bat->y - (float)PLAYER_HEIGHT - 1.5f;
+  game.player.vy = 300;
+  run(NONE, 1);
+  EXPECT(game.entities[0].dying);
+  EXPECT(game.entities[1].dying);
+  EXPECT(!saw(EVENT_HURT));
+  EXPECT_EQ(game.player.hp, GAME_MAX_HP);
+  EXPECT_EQ(game.score, SCORE_STOMP + 2 * SCORE_STOMP);
+}
+
 int main(void) {
   RUN_TEST(test_falls_and_lands);
   RUN_TEST(test_walks_until_a_wall);
@@ -566,6 +617,8 @@ int main(void) {
   RUN_TEST(test_wall_jumps_climb_a_shaft);
   RUN_TEST(test_one_wall_cannot_be_climbed);
   RUN_TEST(test_wall_slide_slows_falling);
+  RUN_TEST(test_stomps_in_a_row_double);
+  RUN_TEST(test_two_enemies_stomped_at_once);
 
   return TEST_REPORT();
 }

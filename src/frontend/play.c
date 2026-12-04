@@ -202,12 +202,20 @@ static void handle_event(App *app, const GameEvent *e) {
     popup_sprite(ps, e->x, e->y, SHEET_TILES, SPRITE_COIN);
     break;
   case EVENT_STOMP:
-    assets_play(a, SFX_STOMP);
-    spawn_particles(ps, e->x, e->y, 10, (Color){240, 240, 240, 255}, 60, 20,
-                    100);
-    snprintf(text, sizeof(text), "+%d", SCORE_STOMP);
+    /* Each stomp in a row sounds a step higher. */
+    assets_play_pitched(
+        a, SFX_STOMP, 1.0f + 0.12f * (float)(e->combo > 1 ? e->combo - 1 : 0));
+    spawn_particles(ps, e->x, e->y, 10 + 4 * e->combo,
+                    (Color){240, 240, 240, 255}, 60, 20, 100);
+    if (e->combo > 1) {
+      spawn_particles(ps, e->x, e->y, 4 * e->combo, (Color){255, 214, 92, 255},
+                      90, 30, 100);
+      snprintf(text, sizeof(text), "+%d x%d", e->value, e->combo);
+    } else {
+      snprintf(text, sizeof(text), "+%d", e->value);
+    }
     popup_text(ps, e->x, e->y, text);
-    shake(app, 2);
+    shake(app, e->combo > 1 ? 3 : 2);
     break;
   case EVENT_WALL_JUMP:
     assets_play(a, SFX_JUMP);

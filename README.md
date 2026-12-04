@@ -6,7 +6,7 @@ A 2D pixel-art platformer written in C11 with [raylib](https://www.raylib.com/).
 
 - 12 built-in levels across seven worlds: grassland, desert, snow, farm, candy, factory and castle.
 - Run, jump (hold for a higher jump), slide down walls and wall-jump up shafts, climb ladders, swim, and bounce on springs, enemies and moving platforms.
-- Enemies to stomp (walkers and bats) or avoid (spiky walkers and spike balls), plus spikes and bottomless pits.
+- Enemies to stomp (walkers and bats) or avoid (spiky walkers and spike balls), plus spikes and bottomless pits. Stomps in a row without landing double the points each time: 100, 200, 400, up to 1600.
 - Coins, coin boxes, food, hearts, and keys that open locked gates.
 - Three hidden gems in every level, checkpoints, and a level select that shows the gems you have found and your best time and score.
 - Menus with mouse, keyboard or gamepad, and on-screen button prompts that switch between keyboard and gamepad.

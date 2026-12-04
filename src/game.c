@@ -84,10 +84,15 @@ static bool overlaps(float ax, float ay, float aw, float ah, float bx, float by,
   return ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
 }
 
-static void emit(Game *game, EventType type, float x, float y) {
-  if (game->event_count < GAME_MAX_EVENTS) {
-    game->events[game->event_count++] = (GameEvent){type, x, y};
+/* Reports an event; returns it, or NULL if the step has too many. */
+static GameEvent *emit(Game *game, EventType type, float x, float y) {
+  if (game->event_count >= GAME_MAX_EVENTS) {
+    return NULL;
   }
+
+  GameEvent *e = &game->events[game->event_count++];
+  *e = (GameEvent){type, x, y, 0, 0};
+  return e;
 }
 
 Tile game_tile(const Game *game, int x, int y) {
@@ -230,6 +235,7 @@ static void place_player(Game *game) {
   p->wall_coyote = 0;
   p->wall_jumped = 0;
   p->wall_lock = 0;
+  p->combo = 0;
 }
 
 void game_init(Game *game, const Level *level) {
@@ -582,6 +588,7 @@ static void update_player(Game *game, const GameInput *input) {
     p->wall_coyote = 0;
     p->wall_slide = 0;
     p->wall_lock = 0;
+    p->combo = 0;
     return;
   }
 
@@ -668,6 +675,7 @@ static void update_player(Game *game, const GameInput *input) {
     p->wall_jumped = 0;
     p->wall_coyote = 0;
     p->wall_slide = 0;
+    p->combo = 0;
   }
 
   if (p->on_ground && fabsf(p->vx) > 10.0f) {
@@ -941,6 +949,24 @@ static void carry_player(Game *game) {
   }
 }
 
+/* Scores a stomp worth base points, doubled for each stomp in a row before
+   this one without landing, and reports it. */
+static void score_stomp(Game *game, int base, float x, float y) {
+  Player *p = &game->player;
+  p->combo++;
+  int factor = 1;
+  for (int i = 1; i < p->combo && factor < SCORE_COMBO_MAX; i++) {
+    factor *= 2;
+  }
+  int points = base * factor;
+  game->score += points;
+  GameEvent *e = emit(game, EVENT_STOMP, x, y);
+  if (e != NULL) {
+    e->value = points;
+    e->combo = p->combo;
+  }
+}
+
 static void bounce(Game *game, float speed, bool held) {
   Player *p = &game->player;
   p->vy = -speed;
@@ -950,7 +976,10 @@ static void bounce(Game *game, float speed, bool held) {
   p->coyote = 0;
 }
 
-static void touch_entity(Game *game, Entity *e, float prev_bottom,
+/* falling is whether the player was coming down when the step's touches
+   began: a stomp sends them up, and another enemy under their feet in the
+   same step is stomped too rather than hurting them. */
+static void touch_entity(Game *game, Entity *e, float prev_bottom, bool falling,
                          const GameInput *input) {
   Player *p = &game->player;
   float ex = e->x + e->w / 2;
@@ -1014,19 +1043,18 @@ static void touch_entity(Game *game, Entity *e, float prev_bottom,
     emit(game, EVENT_WIN, ex, ey);
     break;
   case ENT_BIG_WALKER:
-    if (p->vy > 0 && prev_bottom <= e->y + 6) {
+    if (falling && prev_bottom <= e->y + 6) {
       e->index--;
       p->y = e->y - PH;
       bounce(game, input->jump ? STOMP_BOUNCE_HELD : STOMP_BOUNCE, input->jump);
-      emit(game, EVENT_STOMP, ex, e->y);
       if (e->index <= 0) {
         e->dying = true;
         e->timer = DYING_TIME;
-        game->score += SCORE_BIG_STOMP;
+        score_stomp(game, SCORE_BIG_STOMP, ex, e->y);
       } else {
         /* Squashed for a moment, then angrier. */
         e->timer = 0.3f;
-        game->score += SCORE_STOMP;
+        score_stomp(game, SCORE_STOMP, ex, e->y);
       }
     } else {
       hurt(game, ex);
@@ -1046,13 +1074,12 @@ static void touch_entity(Game *game, Entity *e, float prev_bottom,
   case ENT_WALKER:
   case ENT_HOPPER:
   case ENT_BAT:
-    if (p->vy > 0 && prev_bottom <= e->y + 6) {
+    if (falling && prev_bottom <= e->y + 6) {
       e->dying = true;
       e->timer = DYING_TIME;
-      game->score += SCORE_STOMP;
       p->y = e->y - PH;
       bounce(game, input->jump ? STOMP_BOUNCE_HELD : STOMP_BOUNCE, input->jump);
-      emit(game, EVENT_STOMP, ex, e->y);
+      score_stomp(game, SCORE_STOMP, ex, e->y);
     } else {
       hurt(game, ex);
     }
@@ -1096,6 +1123,7 @@ static void step_playing(Game *game, const GameInput *input) {
   float prev_bottom = p->y + PH;
   update_player(game, input);
 
+  bool falling = p->vy > 0;
   for (int i = 0; i < game->entity_count && game->status == GAME_PLAYING; i++) {
     Entity *e = &game->entities[i];
     bool touching = e->alive && !e->dying &&
@@ -1103,7 +1131,7 @@ static void step_playing(Game *game, const GameInput *input) {
     /* Switches act once each time the player steps onto them. */
     bool once = e->type == ENT_LEVER || e->type == ENT_BUTTON;
     if (touching && !(once && e->touching)) {
-      touch_entity(game, e, prev_bottom, input);
+      touch_entity(game, e, prev_bottom, falling, input);
     }
     e->touching = touching;
   }

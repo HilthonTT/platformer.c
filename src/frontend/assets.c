@@ -302,6 +302,17 @@ void assets_play(const Assets *a, Sfx sfx) {
   }
 
   SetSoundVolume(a->sounds[sfx], a->volume * a->gain[sfx]);
+  SetSoundPitch(a->sounds[sfx], 1.0f);
+  PlaySound(a->sounds[sfx]);
+}
+
+void assets_play_pitched(const Assets *a, Sfx sfx, float pitch) {
+  if (!a->audio || a->volume <= 0) {
+    return;
+  }
+
+  SetSoundVolume(a->sounds[sfx], a->volume * a->gain[sfx]);
+  SetSoundPitch(a->sounds[sfx], pitch);
   PlaySound(a->sounds[sfx]);
 }
 

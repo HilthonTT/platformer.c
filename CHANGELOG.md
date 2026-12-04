@@ -10,6 +10,8 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 - Wall slides and wall jumps: hold toward a wall while falling to slide
   down it, and jump to push off. Wall jumps alternate between walls until
   you land, so shafts can be climbed but a single wall cannot.
+- Stomp combos: each enemy stomped before landing doubles the points
+  (100, 200, 400, up to 16 times), with a rising sound and a combo popup.
 - Play in the browser: `make web` builds the game with Emscripten, and the
   website serves it at `/play/`. Settings, progress, ghosts and your own
   levels are kept in the browser's storage, and level files can be dropped
@@ -31,6 +33,8 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 
 ### Fixed
 
+- Stomping one enemy no longer counts another one under your feet in the
+  same moment as a hit from the side.
 - Saved progress for the built-in levels no longer depends on their exact
   text, so a later update to a level keeps your records and does not lock
   the levels after it. Progress from 1.0.0 carries over.
