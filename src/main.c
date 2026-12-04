@@ -438,9 +438,15 @@ static void load_saved(App *a) {
 
   text = textfile_read(a->progress_path, PROGRESS_TEXT_MAX);
   if (text != NULL && !progress_parse(text)) {
+    /* The next save would overwrite it, losing progress a newer version or
+       a repair might still read: keep a copy. */
+    char backup[PATH_MAX_LEN + 8];
+    snprintf(backup, sizeof(backup), "%s.bak", a->progress_path);
+    bool kept = textfile_write(backup, text);
     fprintf(stderr,
-            "platformer: %s is not a progress file this version can read\n",
-            a->progress_path);
+            "platformer: %s is not a progress file this version can read%s%s\n",
+            a->progress_path, kept ? "; kept a copy as " : "",
+            kept ? backup : "");
   }
   free(text);
 }

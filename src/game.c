@@ -907,7 +907,9 @@ static void update_crusher(Game *game, Entity *e) {
       e->vy = CRUSHER_FALL;
     }
     float step = e->vy * GAME_DT;
-    if (box_hits_tiles(game, e->x, e->y + step, e->w, e->h, false)) {
+    /* Only what its bottom moves into stops it: its top pokes into the
+       ceiling it hangs from, and its sides a pixel into the next columns. */
+    if (box_hits_tiles(game, e->x + 1, e->y + e->h, e->w - 2, step, false)) {
       int ty = tile_of(e->y + step + e->h - EDGE);
       e->y = (float)ty * T - e->h;
       e->vy = 0;
@@ -1437,7 +1439,11 @@ static void touch_entity(Game *game, Entity *e, float prev_bottom, bool falling,
     }
     break;
   case ENT_FLAME:
-    hurt(game, ex);
+    /* Unlit, its box has no height, but a player crossing its base still
+       overlaps it. */
+    if (e->h > 0) {
+      hurt(game, ex);
+    }
     break;
   case ENT_ICICLE:
     /* Gone, it is only waiting to grow back. */

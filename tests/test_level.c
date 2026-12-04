@@ -185,6 +185,20 @@ static void test_full_height_map_with_trailing_blank_lines(void) {
   EXPECT(!level_parse(&level, text, NULL));
 }
 
+static void test_object_chars_match_the_parser(void) {
+  /* Every object the map can hold, including the newest, and nothing
+     else. */
+  const char *objects = "o$+kfScDwxbgMV*ChWluTRGJFv";
+  for (const char *c = objects; *c != '\0'; c++) {
+    EXPECT(level_char_is_object(*c));
+  }
+  const char *others = "P#B=H^~?L!m& .";
+  for (const char *c = others; *c != '\0'; c++) {
+    EXPECT(!level_char_is_object(*c));
+  }
+  EXPECT(!level_char_is_object('\0'));
+}
+
 int main(void) {
   RUN_TEST(test_parses_header_and_map);
   RUN_TEST(test_outside_the_map);
@@ -196,6 +210,7 @@ int main(void) {
   RUN_TEST(test_par_and_medals);
   RUN_TEST(test_draft_accepts_unfinished_maps);
   RUN_TEST(test_full_height_map_with_trailing_blank_lines);
+  RUN_TEST(test_object_chars_match_the_parser);
 
   return TEST_REPORT();
 }

@@ -212,6 +212,11 @@ static bool spawn_for_char(char c, SpawnType *out) {
   return false;
 }
 
+bool level_char_is_object(char c) {
+  SpawnType type;
+  return spawn_for_char(c, &type);
+}
+
 static bool parse_cell(Level *level, char c, int x, int y, bool *has_start,
                        bool *has_door, const char **err) {
   Tile tile;

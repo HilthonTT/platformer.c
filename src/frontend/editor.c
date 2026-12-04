@@ -361,7 +361,7 @@ static int count_of(const Editor *e, char c) {
 }
 
 static bool is_object(char c) {
-  return strchr("o$+kfScDwxbgMV*ChWlu", c) != NULL && c != '\0';
+  return level_char_is_object(c);
 }
 
 static int object_count(const Editor *e) {

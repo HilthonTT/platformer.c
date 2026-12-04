@@ -719,7 +719,9 @@ static Entity *first_of(EntityType type) {
       return &game.entities[i];
     }
   }
-  return NULL;
+  /* Every caller's level has one, so this is a broken test. */
+  fprintf(stderr, "test level has no entity of type %d\n", (int)type);
+  exit(EXIT_FAILURE);
 }
 
 static void test_red_walker_charges_but_not_off_ledges(void) {
@@ -817,7 +819,7 @@ static void test_flame_jet_cycles(void) {
     if (flame->index == 0 && flame->h == 0) {
       off_safe = true;
     }
-    if (flame->index == 2 && flame->h > TILE_SIZE) {
+    if (flame->index == 2 && flame->h > (float)TILE_SIZE) {
       lit = true;
     }
   }
@@ -856,6 +858,51 @@ static void test_icicle_falls_breaks_and_grows_back(void) {
   game.player.x = 0;
   run(NONE, (int)(3.5f / GAME_DT));
   EXPECT(icicle->index == 0);
+}
+
+/* A jet's base is a line the player can cross, unlit, without harm. */
+static void test_unlit_flame_jet_is_harmless(void) {
+  load("---\n"
+       "    P    \n"
+       "         \n"
+       "    F    \n"
+       "         \n"
+       "         \n"
+       "#########\n"
+       "#D      #\n");
+  first_of(ENT_FLAME)->timer = 100;
+  run(NONE, 120);
+  EXPECT(game.player.on_ground);
+  EXPECT(!saw(EVENT_HURT));
+}
+
+/* A crusher hung right under a ceiling, or in a shaft one tile wide, still
+   falls to the floor. */
+static void test_crusher_under_a_ceiling_falls(void) {
+  load("---\n"
+       "##########\n"
+       "#   C    #\n"
+       "#        #\n"
+       "#        #\n"
+       "#   P   D#\n"
+       "##########\n");
+  Entity *crusher = first_of(ENT_CRUSHER);
+  game.player.invulnerable = 10;
+  run(NONE, 60);
+  EXPECT(saw(EVENT_CRUSH));
+  EXPECT(fabsf(crusher->y + crusher->h - (float)(5 * TILE_SIZE)) < 0.01f);
+
+  load("---\n"
+       "####C#####\n"
+       "####.#####\n"
+       "####.#####\n"
+       "#   P   D#\n"
+       "##########\n");
+  crusher = first_of(ENT_CRUSHER);
+  game.player.invulnerable = 10;
+  run(NONE, 60);
+  EXPECT(saw(EVENT_CRUSH));
+  EXPECT(fabsf(crusher->y + crusher->h - (float)(4 * TILE_SIZE)) < 0.01f);
 }
 
 int main(void) {
@@ -901,6 +948,8 @@ int main(void) {
   RUN_TEST(test_pumpkin_wakes_and_rolls_off_ledges);
   RUN_TEST(test_flame_jet_cycles);
   RUN_TEST(test_icicle_falls_breaks_and_grows_back);
+  RUN_TEST(test_unlit_flame_jet_is_harmless);
+  RUN_TEST(test_crusher_under_a_ceiling_falls);
 
   return TEST_REPORT();
 }

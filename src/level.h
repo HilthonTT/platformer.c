@@ -170,6 +170,10 @@ char level_back_char(const Level *level, int x, int y);
 /* Whether c is a character the back layer may hold. */
 bool level_back_char_valid(char c);
 
+/* Whether c is a map character for an object, one of the level's spawns
+   (not the player start), which count toward LEVEL_MAX_SPAWNS. */
+bool level_char_is_object(char c);
+
 bool tile_is_solid(Tile tile);
 
 /* A tile the player can stand on but pass up through. Not ladders, whose
