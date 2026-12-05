@@ -81,9 +81,38 @@ static const float PUMPKIN_SPEED = 72.0f;
 static const float ICICLE_REACH = 1.4f * (float)TILE_SIZE;
 static const float ICICLE_SHAKE = 0.4f;
 static const float ICICLE_REGROW = 3.0f;
+/* The boss wakes when the player comes within BOSS_SIGHT along the floor
+   and BOSS_SIGHT_UP above it. A leap rises about four tiles, so the player
+   can run under it, and covers up to BOSS_LEAP_SPEED a second sideways. */
+static const float BOSS_SIGHT = 11.0f * (float)TILE_SIZE;
+static const float BOSS_SIGHT_UP = 5.0f * (float)TILE_SIZE;
+static const float BOSS_JUMP = 380.0f;
+static const float BOSS_LEAP_SPEED = 140.0f;
+static const float BOSS_ROAR = 1.2f;
+static const float BOSS_HURT_TIME = 1.0f;
+static const int BOSS_W = 40;
+static const int BOSS_H = 38;
+/* Waves: how big, and how far they run before they fade. */
+static const int WAVE_W = 10;
+static const int WAVE_H = 9;
+static const float WAVE_RANGE = 20.0f * (float)TILE_SIZE;
+
+/* How the boss fights at each hit point left, from the last up: leaps
+   before it is dazed, seconds between leaps, seconds dazed, and how fast
+   its shockwaves run. */
+static const struct {
+  int leaps;
+  float wait;
+  float dazed;
+  float wave_speed;
+} BOSS_PHASES[GAME_BOSS_HP] = {
+    {3, 0.35f, 1.2f, 135.0f},
+    {2, 0.55f, 1.5f, 112.0f},
+    {1, 0.85f, 1.8f, 92.0f},
+};
 
 /* Level spawns become entities of the same number. */
-_Static_assert((int)SPAWN_ICICLE == (int)ENT_ICICLE,
+_Static_assert((int)SPAWN_BOSS == (int)ENT_BOSS,
                "SpawnType and EntityType must line up");
 
 /* A pumpkin's, flame jet's and icicle's index. */
@@ -102,6 +131,20 @@ enum {
   ICICLE_SHAKING,
   ICICLE_FALLING,
   ICICLE_GONE,
+};
+
+/* A boss's index. */
+enum {
+  BOSS_ASLEEP,
+  /* Woken, and roaring for a moment before the fight. */
+  BOSS_ROARING,
+  /* On the ground, about to leap. */
+  BOSS_WAITING,
+  BOSS_LEAPING,
+  /* Stompable. */
+  BOSS_DAZED,
+  /* Just stomped: flashing and harmless for a moment. */
+  BOSS_HURT,
 };
 
 /* A crusher's index. */
@@ -218,7 +261,17 @@ static void spawn_entity(Game *game, const Spawn *spawn, int *gem_slot) {
     e.x = tx + 3, e.y = ty, e.w = 12, e.h = T;
     break;
   case ENT_DOOR:
+  case ENT_SECRET_DOOR:
     e.x = tx + 4, e.y = ty, e.w = 10, e.h = T;
+    break;
+  case ENT_BOSS:
+    /* Standing on the floor under its cell, centred on it. */
+    e.x = tx + T / 2 - (float)BOSS_W / 2, e.y = ty + T - (float)BOSS_H;
+    e.w = (float)BOSS_W, e.h = (float)BOSS_H;
+    e.hp = GAME_BOSS_HP;
+    break;
+  case ENT_WAVE:
+    e.x = tx, e.y = ty, e.w = (float)WAVE_W, e.h = (float)WAVE_H;
     break;
   case ENT_WALKER:
     e.x = tx + 2, e.y = ty + 7, e.w = 14, e.h = 11;
@@ -331,6 +384,15 @@ void game_init(Game *game, const Level *level) {
   game->player.facing = 1;
   game->lives = -1;
   game->bump_time = 1.0f;
+  game->boss = -1;
+  for (int y = 0; y < level->height; y++) {
+    for (int x = 0; x < level->width; x++) {
+      Tile tile = (Tile)level->tiles[y][x];
+      if (tile == TILE_RED_SOLID || tile == TILE_BLUE_OPEN) {
+        game->has_switches = true;
+      }
+    }
+  }
   place_player(game);
   game->status = GAME_PLAYING;
 }
@@ -955,21 +1017,26 @@ static void update_crusher(Game *game, Entity *e) {
   }
 }
 
-/* Fires a shot from turret t: reuses a spent shot's slot if there is one,
-   so a level's turrets can fire forever. */
-static void fire_shot(Game *game, const Entity *t) {
-  Entity *slot = NULL;
+/* A free entity slot for something made during play, such as a shot:
+   reuses a spent one of the same type if there is one, so a level's
+   turrets can fire forever. NULL if there is no room. */
+static Entity *free_slot(Game *game, EntityType type) {
   for (int i = 0; i < game->entity_count; i++) {
-    if (game->entities[i].type == ENT_SHOT && !game->entities[i].alive) {
-      slot = &game->entities[i];
-      break;
+    if (game->entities[i].type == type && !game->entities[i].alive) {
+      return &game->entities[i];
     }
   }
+  if (game->entity_count >= GAME_MAX_ENTITIES) {
+    return NULL;
+  }
+  return &game->entities[game->entity_count++];
+}
+
+/* Fires a shot from turret t. */
+static void fire_shot(Game *game, const Entity *t) {
+  Entity *slot = free_slot(game, ENT_SHOT);
   if (slot == NULL) {
-    if (game->entity_count >= GAME_MAX_ENTITIES) {
-      return;
-    }
-    slot = &game->entities[game->entity_count++];
+    return;
   }
 
   float half = (float)SHOT_SIZE / 2;
@@ -1202,6 +1269,193 @@ static void update_shot(Game *game, Entity *e) {
   }
 }
 
+/* Sends a shockwave from (x, bottom) along the floor in dir. */
+static void send_wave(Game *game, float x, float bottom, int dir, float speed) {
+  Entity *slot = free_slot(game, ENT_WAVE);
+  if (slot == NULL) {
+    return;
+  }
+  float left = dir > 0 ? x : x - (float)WAVE_W;
+  *slot = (Entity){
+      .type = ENT_WAVE,
+      .alive = true,
+      .x = left,
+      .y = bottom - (float)WAVE_H,
+      .w = (float)WAVE_W,
+      .h = (float)WAVE_H,
+      .vx = (float)dir * speed,
+      .dir = dir,
+      .home_x = left,
+      .home_y = bottom - (float)WAVE_H,
+      .tx = tile_of(left),
+      .ty = tile_of(bottom - 1),
+  };
+}
+
+static void update_wave(Game *game, Entity *e) {
+  float step = e->vx * GAME_DT;
+  float front = e->dir > 0 ? e->x + e->w + step : e->x + step;
+  int below = tile_of(e->y + e->h + 1);
+  /* It runs along the floor: a wall or a ledge ends it. */
+  if (box_hits_tiles(game, e->x + step, e->y, e->w, e->h - 1, false) ||
+      !solid_or_one_way(game, tile_of(front), below) ||
+      fabsf(e->x - e->home_x) > WAVE_RANGE) {
+    e->alive = false;
+    return;
+  }
+  e->x += step;
+}
+
+/* Puts the boss back as it was, for a player who died fighting it, and
+   clears its shockwaves. */
+static void reset_bosses(Game *game) {
+  for (int i = 0; i < game->entity_count; i++) {
+    Entity *e = &game->entities[i];
+    if (e->type == ENT_WAVE) {
+      e->alive = false;
+    } else if (e->type == ENT_BOSS && e->alive && !e->dying) {
+      e->x = e->home_x;
+      e->y = e->home_y;
+      e->vx = 0;
+      e->vy = 0;
+      e->hp = GAME_BOSS_HP;
+      e->index = BOSS_ASLEEP;
+      e->timer = 0;
+      e->dir = -1;
+    }
+  }
+  game->boss = -1;
+}
+
+static void boss_face_player(const Game *game, Entity *e) {
+  float px = game->player.x + PW / 2;
+  e->dir = px < e->x + e->w / 2 ? -1 : 1;
+}
+
+static int boss_phase(const Entity *e) {
+  int hp = e->hp < 1 ? 1 : e->hp > GAME_BOSS_HP ? GAME_BOSS_HP : e->hp;
+  return hp - 1;
+}
+
+static void update_boss(Game *game, Entity *e, int index) {
+  const Player *p = &game->player;
+  int phase = boss_phase(e);
+
+  switch (e->index) {
+  case BOSS_ASLEEP: {
+    float dx = fabsf(p->x + PW / 2 - (e->x + e->w / 2));
+    float dy = e->y + e->h - (p->y + PH);
+    if (game->status == GAME_PLAYING && dx < BOSS_SIGHT && dy < BOSS_SIGHT_UP &&
+        dy > -2 * T) {
+      e->index = BOSS_ROARING;
+      e->timer = BOSS_ROAR;
+      game->boss = index;
+      boss_face_player(game, e);
+      emit(game, EVENT_BOSS_WAKE, e->x + e->w / 2, e->y);
+    }
+    fall(game, e);
+    return;
+  }
+  case BOSS_ROARING:
+  case BOSS_DAZED:
+  case BOSS_HURT:
+    if (e->timer <= 0) {
+      e->index = BOSS_WAITING;
+      e->timer = BOSS_PHASES[phase].wait;
+      e->count = BOSS_PHASES[phase].leaps;
+    }
+    fall(game, e);
+    return;
+  case BOSS_WAITING: {
+    boss_face_player(game, e);
+    bool grounded = fall(game, e);
+    if (e->timer > 0 || !grounded) {
+      return;
+    }
+    /* Leaps to land where the player is now. */
+    float air = 2.0f * BOSS_JUMP / GRAVITY;
+    float dx = p->x + PW / 2 - (e->x + e->w / 2);
+    e->vx = fmaxf(-BOSS_LEAP_SPEED, fminf(BOSS_LEAP_SPEED, dx / air));
+    e->vy = -BOSS_JUMP;
+    e->index = BOSS_LEAPING;
+    e->count--;
+    emit(game, EVENT_JUMP, e->x + e->w / 2, e->y + e->h);
+    return;
+  }
+  case BOSS_LEAPING: {
+    float step = e->vx * GAME_DT;
+    if (box_hits_tiles(game, e->x + step, e->y, e->w, e->h - 1, false)) {
+      e->vx = 0;
+    } else {
+      e->x += step;
+    }
+    /* It does not leap through a ceiling. */
+    if (e->vy < 0 &&
+        box_hits_tiles(game, e->x, e->y + e->vy * GAME_DT, e->w, 1, false)) {
+      e->vy = 0;
+    }
+    bool was_falling = e->vy > 0;
+    if (!fall(game, e) || !was_falling) {
+      return;
+    }
+    e->vx = 0;
+    float bottom = e->y + e->h;
+    emit(game, EVENT_BOSS_SLAM, e->x + e->w / 2, bottom);
+    send_wave(game, e->x, bottom, -1, BOSS_PHASES[phase].wave_speed);
+    send_wave(game, e->x + e->w, bottom, 1, BOSS_PHASES[phase].wave_speed);
+    if (e->count > 0) {
+      e->index = BOSS_WAITING;
+      e->timer = BOSS_PHASES[phase].wait;
+    } else {
+      e->index = BOSS_DAZED;
+      e->timer = BOSS_PHASES[phase].dazed;
+    }
+    return;
+  }
+  default:
+    return;
+  }
+}
+
+/* The player landed on the boss: a stomp if it is dazed, otherwise a
+   bounce off its head. */
+static void stomp_boss(Game *game, Entity *e) {
+  float ex = e->x + e->w / 2;
+  if (e->index != BOSS_DAZED) {
+    emit(game, EVENT_CLANK, ex, e->y);
+    return;
+  }
+
+  e->hp--;
+  e->vx = 0;
+  if (e->hp > 0) {
+    e->index = BOSS_HURT;
+    e->timer = BOSS_HURT_TIME;
+    game->score += SCORE_BOSS_HIT;
+    GameEvent *ev = emit(game, EVENT_BOSS_HIT, ex, e->y);
+    if (ev != NULL) {
+      ev->value = e->hp;
+      ev->combo = 1;
+    }
+    return;
+  }
+
+  e->dying = true;
+  e->timer = GAME_BOSS_DEFEAT;
+  game->score += SCORE_BOSS;
+  GameEvent *ev = emit(game, EVENT_BOSS_DEFEAT, ex, e->y + e->h / 2);
+  if (ev != NULL) {
+    ev->value = SCORE_BOSS;
+  }
+  for (int i = 0; i < game->entity_count; i++) {
+    if (game->entities[i].type == ENT_WAVE) {
+      game->entities[i].alive = false;
+    }
+  }
+  /* It drops the key to the way on, in the air over where it stood. */
+  add_entity(game, ENT_KEY, tile_of(ex), tile_of(e->y + e->h - 1) - 1);
+}
+
 static void update_entities(Game *game) {
   for (int i = 0; i < game->entity_count; i++) {
     Entity *e = &game->entities[i];
@@ -1247,6 +1501,12 @@ static void update_entities(Game *game) {
       break;
     case ENT_SHOT:
       update_shot(game, e);
+      break;
+    case ENT_WAVE:
+      update_wave(game, e);
+      break;
+    case ENT_BOSS:
+      update_boss(game, e, i);
       break;
     case ENT_RED_WALKER:
       update_red_walker(game, e);
@@ -1331,6 +1591,123 @@ static void bounce(Game *game, float speed, bool held) {
   p->coyote = 0;
 }
 
+/* Moves the player out of a solid tile that has just appeared around
+   them: up if there is room within two tiles, else to the nearer side. */
+static void unstick_player(Game *game) {
+  Player *p = &game->player;
+  if (!box_hits_tiles(game, p->x, p->y, PW, PH, false)) {
+    return;
+  }
+  for (float d = 1; d <= 2 * T; d += 1) {
+    if (!box_hits_tiles(game, p->x, p->y - d, PW, PH, false)) {
+      p->y -= d;
+      p->vy = fminf(p->vy, 0);
+      return;
+    }
+    for (int side = -1; side <= 1 && d <= T; side += 2) {
+      if (!box_hits_tiles(game, p->x + (float)side * d, p->y, PW, PH, false)) {
+        p->x += (float)side * d;
+        return;
+      }
+    }
+  }
+}
+
+/* Swaps the switch blocks: the solid ones open and the open ones close. */
+static void swap_switches(Game *game) {
+  Level *level = &game->level;
+  for (int y = 0; y < level->height; y++) {
+    for (int x = 0; x < level->width; x++) {
+      unsigned char *t = &level->tiles[y][x];
+      if (*t == TILE_RED_SOLID) {
+        *t = TILE_RED_OPEN;
+      } else if (*t == TILE_RED_OPEN) {
+        *t = TILE_RED_SOLID;
+      } else if (*t == TILE_BLUE_SOLID) {
+        *t = TILE_BLUE_OPEN;
+      } else if (*t == TILE_BLUE_OPEN) {
+        *t = TILE_BLUE_SOLID;
+      }
+    }
+  }
+  game->swapped = !game->swapped;
+  for (int i = 0; i < game->entity_count; i++) {
+    if (game->entities[i].type == ENT_LEVER) {
+      game->entities[i].index = game->swapped;
+    }
+  }
+
+  const Player *p = &game->player;
+  GameEvent *e = emit(game, EVENT_SWAP, p->x + PW / 2, p->y + PH / 2);
+  if (e != NULL) {
+    e->value = game->swapped;
+  }
+  unstick_player(game);
+}
+
+/* Counts down a button's swap, and swaps back when it runs out. */
+static void update_switch_timer(Game *game) {
+  if (game->switch_timer <= 0) {
+    return;
+  }
+  float before = ceilf(game->switch_timer);
+  game->switch_timer -= GAME_DT;
+  if (game->switch_timer <= 0) {
+    game->switch_timer = 0;
+    swap_switches(game);
+    return;
+  }
+  float after = ceilf(game->switch_timer);
+  if (after != before) {
+    const Player *p = &game->player;
+    GameEvent *e = emit(game, EVENT_TICK, p->x + PW / 2, p->y);
+    if (e != NULL) {
+      e->value = (int)after;
+    }
+  }
+}
+
+/* Reveals the fake wall at (x, y) and every fake wall joined to it. */
+static void reveal_fake_wall(Game *game, int x, int y) {
+  static int stack[LEVEL_MAX_WIDTH * LEVEL_MAX_HEIGHT][2];
+  Level *level = &game->level;
+  int top = 0;
+  level->tiles[y][x] = TILE_FAKE_SEEN;
+  stack[top][0] = x;
+  stack[top++][1] = y;
+
+  while (top > 0) {
+    top--;
+    int cx = stack[top][0];
+    int cy = stack[top][1];
+    static const int DIRS[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    for (int d = 0; d < 4; d++) {
+      int nx = cx + DIRS[d][0];
+      int ny = cy + DIRS[d][1];
+      if (nx >= 0 && nx < level->width && ny >= 0 && ny < level->height &&
+          level->tiles[ny][nx] == TILE_FAKE) {
+        level->tiles[ny][nx] = TILE_FAKE_SEEN;
+        stack[top][0] = nx;
+        stack[top++][1] = ny;
+      }
+    }
+  }
+
+  game->secrets++;
+  emit(game, EVENT_SECRET, ((float)x + 0.5f) * T, ((float)y + 0.5f) * T);
+}
+
+static void check_fake_walls(Game *game) {
+  const Player *p = &game->player;
+  for (int ty = tile_of(p->y); ty <= tile_of(p->y + PH - EDGE); ty++) {
+    for (int tx = tile_of(p->x); tx <= tile_of(p->x + PW - EDGE); tx++) {
+      if (game_tile(game, tx, ty) == TILE_FAKE) {
+        reveal_fake_wall(game, tx, ty);
+      }
+    }
+  }
+}
+
 /* falling is whether the player was coming down when the step's touches
    began: a stomp sends them up, and another enemy under their feet in the
    same step is stomped too rather than hurting them. */
@@ -1392,10 +1769,29 @@ static void touch_entity(Game *game, Entity *e, float prev_bottom, bool falling,
     }
     break;
   case ENT_DOOR:
+  case ENT_SECRET_DOOR:
     game->status = GAME_WON;
     game->status_time = 0;
     p->vx = 0;
+    if (e->type == ENT_SECRET_DOOR) {
+      game->secret_exit = true;
+      emit(game, EVENT_SECRET, ex, ey);
+    }
     emit(game, EVENT_WIN, ex, ey);
+    break;
+  case ENT_BOSS:
+    if (falling && prev_bottom <= e->y + 8) {
+      p->y = e->y - PH;
+      bool hit = e->index == BOSS_DAZED;
+      stomp_boss(game, e);
+      bounce(game, hit ? STOMP_BOUNCE_HELD * 1.1f : STOMP_BOUNCE, input->jump);
+    } else if (e->index != BOSS_HURT && e->index != BOSS_ASLEEP) {
+      hurt(game, ex);
+    }
+    break;
+  case ENT_WAVE:
+    e->alive = false;
+    hurt(game, ex);
     break;
   case ENT_BIG_WALKER:
     if (falling && prev_bottom <= e->y + 6) {
@@ -1416,12 +1812,25 @@ static void touch_entity(Game *game, Entity *e, float prev_bottom, bool falling,
     }
     break;
   case ENT_LEVER:
-    e->index = !e->index;
     e->timer = LEVER_TIME;
     emit(game, EVENT_SWITCH, ex, ey);
+    if (game->has_switches) {
+      /* A lever's swap lasts: it ends a button's countdown. */
+      game->switch_timer = 0;
+      swap_switches(game);
+    } else {
+      e->index = !e->index;
+    }
     break;
   case ENT_BUTTON:
     emit(game, EVENT_SWITCH, ex, ey);
+    if (game->has_switches) {
+      /* Pressed again while counting down, it starts the count again. */
+      if (game->switch_timer <= 0) {
+        swap_switches(game);
+      }
+      game->switch_timer = GAME_BUTTON_TIME;
+    }
     break;
   case ENT_CRUSHER:
     hurt(game, ex);
@@ -1501,6 +1910,7 @@ static void step_playing(Game *game, const GameInput *input) {
   Player *p = &game->player;
   game->time += GAME_DT;
 
+  update_switch_timer(game);
   update_entities(game);
   carry_player(game);
 
@@ -1522,6 +1932,7 @@ static void step_playing(Game *game, const GameInput *input) {
 
   if (game->status == GAME_PLAYING) {
     check_spikes(game);
+    check_fake_walls(game);
   }
 
   if (game->status == GAME_PLAYING &&
@@ -1551,6 +1962,7 @@ void game_step(Game *game, const GameInput *input) {
       emit(game, EVENT_GAME_OVER, p->x + PW / 2, p->y + PH / 2);
     } else if (game->status_time >= GAME_RESPAWN_DELAY) {
       place_player(game);
+      reset_bosses(game);
       p->invulnerable = RESPAWN_SAFE_TIME;
       game->status = GAME_PLAYING;
       emit(game, EVENT_RESPAWN, p->x + PW / 2, p->y + PH / 2);

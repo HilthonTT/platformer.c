@@ -24,6 +24,8 @@ typedef struct {
      records from version 1 files). */
   int fewest_deaths;
   int most_coins;
+  /* Whether a run ever left by the secret exit. */
+  bool secret;
 } ProgressRecord;
 
 /* One finished run. */
@@ -33,6 +35,8 @@ typedef struct {
   unsigned gems;
   int deaths;
   int coins;
+  /* Whether it left by the secret exit. */
+  bool secret;
 } ProgressRun;
 
 /* What a recorded run improved, as bits. */
@@ -43,6 +47,8 @@ enum {
   PROGRESS_NEW_GEM = 1 << 3,
   PROGRESS_FEWEST_DEATHS = 1 << 4,
   PROGRESS_MOST_COINS = 1 << 5,
+  /* Left by the secret exit for the first time. */
+  PROGRESS_SECRET = 1 << 6,
 };
 
 uint64_t progress_key(const char *level_text);
@@ -51,7 +57,8 @@ uint64_t progress_key(const char *level_text);
 const ProgressRecord *progress_find(uint64_t key);
 
 /* Records a finished run. Returns the PROGRESS_ bits for what it improved;
-   a first finish sets them all. The finish count always goes up, so the
+   a first finish sets them all, but PROGRESS_SECRET only if it left by the
+   secret exit. The finish count always goes up, so the
    records change even when this returns 0. Returns -1 if there is no room
    for a new record. */
 int progress_record(uint64_t key, const ProgressRun *run);
@@ -62,7 +69,7 @@ void progress_clear(void);
 
 /* Replaces the records with those in text. Malformed lines are skipped.
    Returns false, leaving the records empty, if text is not a progress file
-   this version can read. Reads versions 1 and 2. */
+   this version can read. Reads versions 1 to 3. */
 bool progress_parse(const char *text);
 
 /* Writes the records as text into out. Returns false if it does not fit. */

@@ -26,6 +26,8 @@ enum {
   SCORE_BIG_STOMP = 250,
   SCORE_GEM = 500,
   SCORE_SHOT = 50,
+  SCORE_BOSS_HIT = 1000,
+  SCORE_BOSS = 5000,
   /* Stomps in a row without landing double the points, up to this many
      times the first. */
   SCORE_COMBO_MAX = 16,
@@ -38,6 +40,13 @@ enum {
 #define GAME_FLAME_OFF 1.6f
 #define GAME_FLAME_WARN 0.5f
 #define GAME_FLAME_ON 1.1f
+
+/* Seconds a button keeps the switch blocks swapped. */
+#define GAME_BUTTON_TIME 5.0f
+
+/* The boss's hit points, and seconds it takes to fall apart once beaten. */
+#define GAME_BOSS_HP 3
+#define GAME_BOSS_DEFEAT 1.6f
 
 /* Seconds the game stays in GAME_DEAD before the player respawns. */
 #define GAME_RESPAWN_DELAY 1.25f
@@ -74,7 +83,9 @@ typedef enum {
   ENT_HOPPER,
   /* A walker that takes two stomps. */
   ENT_BIG_WALKER,
-  /* Scenery that flips or clicks when the player touches it. */
+  /* A lever swaps the switch blocks for good each time the player touches
+     it, a button for GAME_BUTTON_TIME seconds. In a level without switch
+     blocks they are scenery that flips or clicks. */
   ENT_LEVER,
   ENT_BUTTON,
   /* Sits still, turns to face the player and, when they are in range along
@@ -94,10 +105,22 @@ typedef enum {
   /* Hangs from a ceiling, shakes when the player passes below, falls and
      shatters, and grows back a few seconds later. */
   ENT_ICICLE,
+  /* A door like ENT_DOOR, usually hidden, that also unlocks a bonus
+     level. */
+  ENT_SECRET_DOOR,
+  /* The Stone King: wakes when the player comes near, then leaps at them,
+     sending a shockwave each way along the floor where it lands. Dazed for
+     a moment after its last leap, it can be stomped; GAME_BOSS_HP stomps
+     beat it, and it drops a key. Elsewhere it hurts, but landing on it
+     while it is not dazed only bounces the player off. */
+  ENT_BOSS,
   /* A turret's shot: flies straight until it hits a wall or goes far. It
      hurts, but can be stomped from above. Not in level files, so it comes
      after every type that is. */
   ENT_SHOT,
+  /* A boss's shockwave: runs along the floor until it meets a wall or a
+     ledge. It hurts and cannot be stomped, so it has to be jumped. */
+  ENT_WAVE,
 } EntityType;
 
 typedef struct {
@@ -128,6 +151,9 @@ typedef struct {
   int index;
   /* Whether the player overlapped it in the last step. */
   bool touching;
+  /* A boss's hit points left, and leaps left before it is dazed. */
+  int hp;
+  int count;
 } Entity;
 
 typedef struct {
@@ -216,13 +242,29 @@ typedef enum {
   EVENT_FLAME,
   EVENT_ICICLE_SHAKE,
   EVENT_ICICLE_BREAK,
+  /* The switch blocks swapped; value is 1 if the red ones are now open. */
+  EVENT_SWAP,
+  /* A second of a button's time went by; value is the whole seconds
+     left. */
+  EVENT_TICK,
+  /* A fake wall was found, or the secret exit reached. */
+  EVENT_SECRET,
+  /* The boss woke, landed a leap, was stomped (value is its hit points
+     left), or was beaten. */
+  EVENT_BOSS_WAKE,
+  EVENT_BOSS_SLAM,
+  EVENT_BOSS_HIT,
+  EVENT_BOSS_DEFEAT,
+  /* The player bounced off the boss while it was not dazed. */
+  EVENT_CLANK,
 } EventType;
 
 typedef struct {
   EventType type;
   float x;
   float y;
-  /* For EVENT_STOMP, the points it scored; 0 otherwise. */
+  /* For EVENT_STOMP, the points it scored; see the event for others; 0
+     otherwise. */
   int value;
   /* For EVENT_STOMP, the stomps in a row so far; 0 otherwise. */
   int combo;
@@ -252,6 +294,20 @@ typedef struct {
   int bump_x;
   int bump_y;
   float bump_time;
+  /* Whether the level has switch blocks, whether the red ones are open
+     (swapped from the start), and seconds left before a button's swap
+     ends, or 0. */
+  bool has_switches;
+  bool swapped;
+  float switch_timer;
+  /* Fake walls found. */
+  int secrets;
+  /* Set when the level was won through its secret exit. */
+  bool secret_exit;
+  /* The boss whose fight is on, for its health bar, or -1. */
+  int boss;
+  /* Set by the editor, so fake walls show what they are. */
+  bool show_secrets;
   /* Events from the latest step only. */
   GameEvent events[GAME_MAX_EVENTS];
   int event_count;

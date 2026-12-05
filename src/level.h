@@ -26,9 +26,16 @@
      J  pumpkin: rolls at the player when near    player while unwatched
      F  flame jet: a floor vent that bursts into flame now and then
      v  icicle: falls from the ceiling on the player passing below
+     [  red switch block: solid until a lever or button is used
+     ]  blue switch block: open until a lever or button is used
+     %  fake wall: looks like ground, but the player walks through it
+     E  secret exit: a hidden door that also unlocks a bonus level
+     K  boss: the Stone King, who guards the level
      space or .  empty
 
    par, optional, is the time in seconds a finish earns a gold medal in.
+   secret, optional, is the file name (without .txt) of the built-in bonus
+   level that the secret exit unlocks.
 
    Rows may differ in length; short rows are padded with empty tiles.
 
@@ -74,6 +81,15 @@ typedef enum {
   TILE_MUSHROOM,
   TILE_BOX_HEART,
   TILE_BOX_HEART_EMPTY,
+  /* Switch blocks: the red ones start solid and the blue ones open, and a
+     lever or button swaps them. */
+  TILE_RED_SOLID,
+  TILE_RED_OPEN,
+  TILE_BLUE_SOLID,
+  TILE_BLUE_OPEN,
+  /* A fake wall, drawn as ground until the player finds it, and after. */
+  TILE_FAKE,
+  TILE_FAKE_SEEN,
 } Tile;
 
 typedef enum {
@@ -114,6 +130,8 @@ typedef enum {
   SPAWN_PUMPKIN,
   SPAWN_FLAME,
   SPAWN_ICICLE,
+  SPAWN_SECRET_DOOR,
+  SPAWN_BOSS,
 } SpawnType;
 
 typedef struct {
@@ -127,6 +145,8 @@ typedef struct {
   Theme theme;
   /* Seconds for a gold medal, or 0 for a level without medals. */
   int par;
+  /* The bonus level the secret exit unlocks, or "" for none. */
+  char secret[LEVEL_TITLE_MAX];
   int width;
   int height;
   unsigned char tiles[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];

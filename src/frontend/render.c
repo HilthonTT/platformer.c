@@ -845,11 +845,16 @@ void render_background(const Assets *assets, Theme theme, View view,
 
 /* ---- Neighbours ---- */
 
+/* Ground, or a fake wall made to look like it. */
+static bool ground_tile(Tile t) {
+  return t == TILE_GROUND || t == TILE_FAKE || t == TILE_FAKE_SEEN;
+}
+
 static bool is_ground(const Game *game, int x, int y) {
   if (x < 0 || x >= game->level.width || y >= game->level.height) {
     return true;
   }
-  return game_tile(game, x, y) == TILE_GROUND;
+  return ground_tile(game_tile(game, x, y));
 }
 
 static char back_at(const Game *game, int x, int y) {
@@ -861,7 +866,7 @@ static bool is_back_ground(const Game *game, int x, int y) {
   if (x < 0 || x >= game->level.width || y >= game->level.height) {
     return true;
   }
-  return back_at(game, x, y) == '#' || game_tile(game, x, y) == TILE_GROUND;
+  return back_at(game, x, y) == '#' || ground_tile(game_tile(game, x, y));
 }
 
 static bool is_block(const Game *game, int x, int y) {
@@ -1168,8 +1173,8 @@ static void draw_back_layer(const Assets *assets, const ThemeArt *art,
    and beside walls, so the map stands out in front of it. */
 static bool casts_shadow(const Game *game, int x, int y) {
   Tile t = game_tile(game, x, y);
-  return t == TILE_GROUND || t == TILE_BLOCK || t == TILE_LOCK ||
-         t == TILE_BOX || t == TILE_BOX_EMPTY || t == TILE_BOX_HEART ||
+  return ground_tile(t) || t == TILE_BLOCK || t == TILE_LOCK || t == TILE_BOX ||
+         t == TILE_BOX_EMPTY || t == TILE_BOX_HEART ||
          t == TILE_BOX_HEART_EMPTY || t == TILE_PLATFORM || t == TILE_MUSHROOM;
 }
 
@@ -1348,13 +1353,14 @@ static int platform_sprite(const int platform[4], const Game *game, int x,
 }
 
 static void draw_ground(const Assets *assets, const ThemeArt *art,
-                        const Game *game, int x, int y, float px, float py) {
+                        const Game *game, int x, int y, float px, float py,
+                        unsigned char alpha) {
   int sprite = autotile(&art->ground, game, x, y, is_ground);
 
   /* Deeper ground is darker, and deep inside plain dirt varies. */
   int depth = 0;
   while (depth < 5 && y - depth - 1 >= 0 &&
-         game_tile(game, x, y - depth - 1) == TILE_GROUND) {
+         ground_tile(game_tile(game, x, y - depth - 1))) {
     depth++;
   }
   bool inside = depth >= 2 && is_ground(game, x - 1, y) &&
@@ -1374,7 +1380,63 @@ static void draw_ground(const Assets *assets, const ThemeArt *art,
     }
   }
   float k = 1.0f - 0.045f * (float)(depth > 1 ? depth - 1 : 0);
-  assets_draw(assets, sheet, sprite, px, py, false, shade(WHITE, k));
+  Color tint = shade(WHITE, k);
+  tint.a = alpha;
+  assets_draw(assets, sheet, sprite, px, py, false, tint);
+}
+
+/* A switch block: solid, a bevelled block with a mark in the middle; open,
+   a dashed outline. Drawn pixel by pixel at scale. */
+static void draw_switch_block(float px, float py, float scale, bool blue,
+                              bool solid, unsigned char alpha) {
+  Color base =
+      blue ? (Color){74, 128, 230, alpha} : (Color){214, 64, 64, alpha};
+  Color light =
+      blue ? (Color){150, 196, 255, alpha} : (Color){255, 146, 130, alpha};
+  Color dark = blue ? (Color){34, 60, 128, alpha} : (Color){110, 28, 40, alpha};
+  float size = T * scale;
+  float u = scale;
+  if (solid) {
+    DrawRectangleRec((Rectangle){px, py, size, size}, dark);
+    DrawRectangleRec((Rectangle){px + u, py + u, size - 2 * u, size - 2 * u},
+                     base);
+    DrawRectangleRec((Rectangle){px + u, py + u, size - 2 * u, 2 * u}, light);
+    DrawRectangleRec((Rectangle){px + u, py + u, 2 * u, size - 2 * u}, light);
+    DrawRectangleRec(
+        (Rectangle){px + u, py + size - 3 * u, size - 2 * u, 2 * u}, dark);
+    /* A diamond on blue blocks, a square on red ones. */
+    float c = size / 2;
+    if (blue) {
+      for (int i = 0; i < 4; i++) {
+        float w = (float)(2 + 2 * i) * u;
+        float h = u;
+        DrawRectangleRec(
+            (Rectangle){px + c - w / 2, py + c - 4 * u + (float)i * u, w, h},
+            light);
+        DrawRectangleRec(
+            (Rectangle){px + c - w / 2, py + c + 3 * u - (float)i * u, w, h},
+            light);
+      }
+    } else {
+      DrawRectangleRec(
+          (Rectangle){px + c - 3 * u, py + c - 3 * u, 6 * u, 6 * u}, light);
+      DrawRectangleRec(
+          (Rectangle){px + c - 2 * u, py + c - 2 * u, 4 * u, 4 * u}, base);
+    }
+    return;
+  }
+  Color faint = base;
+  faint.a = (unsigned char)(alpha / 6);
+  DrawRectangleRec((Rectangle){px, py, size, size}, faint);
+  Color edge = light;
+  edge.a = (unsigned char)(alpha * 3 / 4);
+  for (int i = 0; i < TILE_SIZE; i += 4) {
+    float o = (float)i * u;
+    DrawRectangleRec((Rectangle){px + o, py, 2 * u, u}, edge);
+    DrawRectangleRec((Rectangle){px + o, py + size - u, 2 * u, u}, edge);
+    DrawRectangleRec((Rectangle){px, py + o, u, 2 * u}, edge);
+    DrawRectangleRec((Rectangle){px + size - u, py + o, u, 2 * u}, edge);
+  }
 }
 
 static void draw_block(const Assets *assets, const ThemeArt *art,
@@ -1419,7 +1481,21 @@ static void draw_tile(const Assets *assets, const ThemeArt *art,
 
   switch (game_tile(game, x, y)) {
   case TILE_GROUND:
-    draw_ground(assets, art, game, x, y, px, py);
+    draw_ground(assets, art, game, x, y, px, py, 255);
+    break;
+  case TILE_RED_SOLID:
+  case TILE_RED_OPEN:
+  case TILE_BLUE_SOLID:
+  case TILE_BLUE_OPEN: {
+    Tile t = game_tile(game, x, y);
+    bool blue = t == TILE_BLUE_SOLID || t == TILE_BLUE_OPEN;
+    draw_switch_block(px, py, 1, blue,
+                      t == TILE_RED_SOLID || t == TILE_BLUE_SOLID, 255);
+    break;
+  }
+  case TILE_FAKE:
+  case TILE_FAKE_SEEN:
+    /* Drawn over the player and objects, by draw_fake_walls. */
     break;
   case TILE_BLOCK:
     draw_block(assets, art, game, x, y, px, py);
@@ -1463,6 +1539,28 @@ static void draw_tile(const Assets *assets, const ThemeArt *art,
   case TILE_WATER:
   case TILE_STOP:
     break;
+  }
+}
+
+/* Fake walls hide the player and what is behind them until found, then
+   stay faint. In the editor they are faint, with a dashed edge. */
+static void draw_fake_walls(const Assets *assets, const ThemeArt *art,
+                            const Game *game, int x0, int x1, int y0, int y1) {
+  for (int y = y0; y <= y1; y++) {
+    for (int x = x0; x <= x1; x++) {
+      Tile t = game_tile(game, x, y);
+      if (t != TILE_FAKE && t != TILE_FAKE_SEEN) {
+        continue;
+      }
+      float px = (float)x * T;
+      float py = (float)y * T;
+      bool faint = t == TILE_FAKE_SEEN || game->show_secrets;
+      draw_ground(assets, art, game, x, y, px, py, faint ? 110 : 255);
+      if (game->show_secrets) {
+        DrawRectangleLinesEx((Rectangle){px + 1, py + 1, T - 2, T - 2}, 1,
+                             (Color){200, 160, 255, 200});
+      }
+    }
   }
 }
 
@@ -1738,6 +1836,159 @@ static void draw_ghost(float x, float y, bool flip, float scale, float sy,
   }
 #undef GHOST_PX
 }
+/* ---- The Stone King and its shockwaves ---- */
+
+static const char *const CROWN_ART[] = {
+    "o...o...o", "Yo.oYo.oY", "YYoYYYoYY",
+    "YRYYBYYRY", "YYYYYYYYY", "ooooooooo",
+};
+
+static const char *const WAVE_ART[] = {
+    "......oo..", ".....oWWo.", "....oWLLWo", "...oWLLLLo", "..oWLLMMLo",
+    ".oWLLMMMLo", "oWLLMMMMSo", "oLMMMMMSSo", "oooooooooo",
+};
+
+/* The boss, a crusher grown huge with a crown, drawn scale times its
+   in-game size with the middle of its bottom at (cx, bottom). sx and sy
+   squash it; tint colours it. */
+static void draw_stone_king(const Assets *assets, float cx, float bottom,
+                            float scale, bool angry, bool flip, float sx,
+                            float sy, Color tint) {
+  /* The crusher's block fills 20 of its sprite's 24 pixels, 2 above its
+     bottom edge. */
+  float size = (float)assets_tile_size(SHEET_CHARACTERS);
+  float k = 2.0f * scale;
+  float w = size * k * sx;
+  float h = size * k * sy;
+  int sprite = angry ? CHAR_CRUSHER_ANGRY : CHAR_CRUSHER;
+  int columns = (int)((float)assets->sheets[SHEET_CHARACTERS].width / size);
+  Rectangle src = {(float)(sprite % columns) * size,
+                   (float)(sprite / columns) * size, flip ? -size : size, size};
+  Rectangle dest = {floorf(cx - w / 2), floorf(bottom + 2 * k * sy - h), w, h};
+  DrawTexturePro(assets->sheets[SHEET_CHARACTERS], src, dest, (Vector2){0, 0},
+                 0, tint);
+
+  const PixelInk inks[] = {
+      {'o', {120, 70, 20, tint.a}},
+      {'Y', {255, 206, 70, tint.a}},
+      {'R', {230, 60, 70, tint.a}},
+      {'B', {90, 170, 255, tint.a}},
+  };
+  float block_top = bottom - 20 * k * sy;
+  float cs = scale;
+  draw_pixels(CROWN_ART, 6, floorf(cx - 4.5f * cs * 2),
+              floorf(block_top - 10 * cs), false, cs * 2, 1, inks,
+              (int)(sizeof(inks) / sizeof(inks[0])));
+}
+
+static void draw_boss(const Assets *assets, const Entity *e, float time) {
+  float cx = e->x + e->w / 2;
+  float bottom = e->y + e->h;
+  bool flip = e->dir > 0;
+  Color tint = WHITE;
+  float sx = 1;
+  float sy = 1;
+  float shake = 0;
+  bool angry = true;
+
+  if (e->dying) {
+    /* Shakes apart and sinks away. */
+    float k = fmaxf(0, e->timer / GAME_BOSS_DEFEAT);
+    shake = floorf(sinf(time * 60.0f) * 2.0f + 0.5f);
+    sy = 0.4f + 0.6f * k;
+    sx = 1.0f + 0.2f * (1 - k);
+    tint = (Color){255, (unsigned char)(150 + 105 * k),
+                   (unsigned char)(150 + 105 * k), (unsigned char)(255 * k)};
+  } else {
+    switch (e->index) {
+    case 0: /* asleep, breathing */
+      angry = false;
+      sy = 1.0f + 0.03f * sinf(time * 2.0f);
+      tint = (Color){200, 200, 215, 255};
+      break;
+    case 1: /* roaring */
+      shake = floorf(sinf(time * 50.0f) * 1.5f + 0.5f);
+      break;
+    case 2: /* about to leap: crouches */
+      if (e->timer < 0.18f) {
+        sx = 1.12f;
+        sy = 0.86f;
+      }
+      break;
+    case 3: /* leaping */
+      sx = 0.92f;
+      sy = 1.08f;
+      break;
+    case 4: /* dazed */
+      angry = false;
+      sx = 1.08f;
+      sy = 0.92f;
+      break;
+    default: /* hurt: flashing */
+      tint = frame(time, 16, 2) == 0 ? (Color){255, 120, 120, 255}
+                                     : (Color){255, 255, 255, 120};
+      sx = 1.15f;
+      sy = 0.8f;
+      break;
+    }
+  }
+
+  if (!e->dying || e->timer > GAME_BOSS_DEFEAT * 0.5f) {
+    draw_shadow(cx, bottom, e->w * sx);
+  }
+  draw_stone_king(assets, cx + shake, bottom, 1, angry, flip, sx, sy, tint);
+
+  /* Dazed, stars circle its head. */
+  if (!e->dying && e->index == 4) {
+    for (int i = 0; i < 3; i++) {
+      float a = time * 5.0f + (float)i * 2.094f;
+      float px = cx + cosf(a) * 16;
+      float py = e->y - 12 + sinf(a) * 4;
+      DrawRectangleRec((Rectangle){floorf(px) - 1, floorf(py), 3, 1},
+                       (Color){255, 230, 120, 255});
+      DrawRectangleRec((Rectangle){floorf(px), floorf(py) - 1, 1, 3},
+                       (Color){255, 230, 120, 255});
+    }
+  }
+}
+
+static void draw_wave(const Entity *e, float time) {
+  const PixelInk inks[] = {
+      {'o', {67, 74, 95, 255}},    {'W', {255, 255, 255, 255}},
+      {'L', {225, 218, 205, 255}}, {'M', {175, 165, 150, 255}},
+      {'S', {125, 116, 105, 255}},
+  };
+  /* A little hop as it runs. */
+  float hop = floorf(fabsf(sinf(time * 22.0f + e->home_x)) * 2.0f);
+  draw_pixels(WAVE_ART, 9, floorf(e->x), floorf(e->y - hop), e->dir < 0, 1, 1,
+              inks, (int)(sizeof(inks) / sizeof(inks[0])));
+  /* Dust kicked up behind it. */
+  for (int i = 1; i <= 3; i++) {
+    float tx =
+        e->dir > 0 ? e->x - (float)i * 4 : e->x + e->w + (float)i * 4 - 2;
+    float ty = e->y + e->h - 2 - (float)((i * 7 + (int)(time * 30)) % 4);
+    DrawRectangleRec((Rectangle){floorf(tx), floorf(ty), 2, 2},
+                     (Color){225, 218, 205, (unsigned char)(200 / i)});
+  }
+}
+
+static void draw_secret_door(const Assets *assets, float tx, float ty,
+                             float time, unsigned char alpha) {
+  Color tint = {215, 175, 255, alpha};
+  assets_draw(assets, SHEET_TILES, SPRITE_DOOR_CAP, tx, ty - 2 * T, false,
+              tint);
+  assets_draw(assets, SHEET_TILES, SPRITE_DOOR_TOP, tx, ty - T, false, tint);
+  assets_draw(assets, SHEET_TILES, SPRITE_DOOR, tx, ty, false, tint);
+  /* Sparkles twinkle around it. */
+  for (int i = 0; i < 4; i++) {
+    float a = fmaxf(0, sinf(time * 3.0f + (float)i * 1.9f));
+    float sx = tx + (float)((i * 7 + 3) % 18);
+    float sy = ty - 2 * T + (float)((i * 13 + 5) % 50);
+    DrawRectangleRec((Rectangle){sx, sy, 1, 1},
+                     (Color){255, 240, 255, (unsigned char)(a * alpha)});
+  }
+}
+
 enum { FARM_PUMPKIN = 4, FARM_JACK = 5 };
 
 bool render_piece_icon(const Assets *assets, char c, float cx, float bottom,
@@ -1766,6 +2017,29 @@ bool render_piece_icon(const Assets *assets, char c, float cx, float bottom,
   case 'G':
     draw_ghost(floorf(cx - 8 * scale), bottom - 17 * scale, false, scale, 1,
                false, 0, alpha);
+    return true;
+  case '[':
+    draw_switch_block(x, bottom - T * scale, scale, false, true, alpha);
+    return true;
+  case ']':
+    /* Faded, as it starts open. */
+    draw_switch_block(x, bottom - T * scale, scale, true, true,
+                      (unsigned char)(alpha / 2));
+    return true;
+  case '%':
+    draw_sheet_sprite(assets, SHEET_TILES, 122, cx, bottom, scale, false,
+                      (Color){255, 255, 255, (unsigned char)(alpha / 2)});
+    DrawRectangleLinesEx((Rectangle){x + scale, bottom - (T - 1) * scale,
+                                     (T - 2) * scale, (T - 2) * scale},
+                         scale, (Color){200, 160, 255, alpha});
+    return true;
+  case 'E':
+    draw_sheet_sprite(assets, SHEET_TILES, SPRITE_DOOR, cx, bottom, scale,
+                      false, (Color){215, 175, 255, alpha});
+    return true;
+  case 'K':
+    draw_stone_king(assets, cx, bottom, scale * 0.5f, true, false, 1, 1,
+                    (Color){255, 255, 255, alpha});
     return true;
   default:
     return false;
@@ -1942,6 +2216,15 @@ static void draw_entity(const Assets *assets, const ThemeArt *art,
   }
   case ENT_SHOT:
     draw_shot(e);
+    break;
+  case ENT_WAVE:
+    draw_wave(e, time);
+    break;
+  case ENT_BOSS:
+    draw_boss(assets, e, time);
+    break;
+  case ENT_SECRET_DOOR:
+    draw_secret_door(assets, tx, ty, time, 255);
     break;
   case ENT_RED_WALKER:
     if (e->dying) {
@@ -2201,6 +2484,8 @@ void render_world(const Assets *assets, const Game *game, View view, int skin,
   if (game->level.start_x >= 0) {
     draw_player(assets, game, skin, time);
   }
+
+  draw_fake_walls(assets, art, game, cx0, cx1, cy0, cy1);
 
   for (int y = cy0; y <= cy1; y++) {
     for (int x = cx0; x <= cx1; x++) {

@@ -29,6 +29,40 @@ static void test_parses_header_and_map(void) {
   EXPECT_EQ(level.spawn_count, 4);
 }
 
+static void test_switches_secrets_and_the_boss(void) {
+  const char *err = NULL;
+  EXPECT(level_parse(&level,
+                     "title: Secrets\n"
+                     "secret: bonus-hidden\n"
+                     "---\n"
+                     "P [] %E K D\n"
+                     "###########\n",
+                     &err));
+  EXPECT(strcmp(level.secret, "bonus-hidden") == 0);
+  EXPECT_EQ(level_tile(&level, 2, 0), TILE_RED_SOLID);
+  EXPECT_EQ(level_tile(&level, 3, 0), TILE_BLUE_OPEN);
+  EXPECT_EQ(level_tile(&level, 5, 0), TILE_FAKE);
+  EXPECT(tile_is_solid(TILE_RED_SOLID) && tile_is_solid(TILE_BLUE_SOLID));
+  EXPECT(!tile_is_solid(TILE_RED_OPEN) && !tile_is_solid(TILE_BLUE_OPEN));
+  EXPECT(!tile_is_solid(TILE_FAKE) && !tile_is_solid(TILE_FAKE_SEEN));
+  EXPECT_EQ(level_cell_char(&level, 6, 0), 'E');
+  EXPECT_EQ(level_cell_char(&level, 8, 0), 'K');
+  EXPECT(level_char_is_object('E') && level_char_is_object('K'));
+
+  /* It writes back the same. */
+  static char text[4096];
+  static Level again;
+  EXPECT(level_format(&level, text, sizeof(text)));
+  EXPECT(strstr(text, "secret: bonus-hidden\n") != NULL);
+  EXPECT(strstr(text, "P [] %E K D") != NULL);
+  EXPECT(level_parse(&again, text, NULL));
+  EXPECT(strcmp(again.secret, level.secret) == 0);
+
+  /* A secret exit is not the way out every level needs. */
+  EXPECT(!level_parse(&level, "---\nP E\n###\n", &err));
+  EXPECT(!level_parse(&level, "secret: Not A Name\n---\nP D\n###\n", &err));
+}
+
 static void test_outside_the_map(void) {
   EXPECT(level_parse(&level, "---\nP D\n###\n", NULL));
   EXPECT_EQ(level_tile(&level, -1, 0), TILE_GROUND);
@@ -49,6 +83,15 @@ static void test_ragged_rows_and_crlf(void) {
 static void test_objects_in_water_stay_wet(void) {
   EXPECT(level_parse(&level, "---\nP   D\n#~$~#\n#####\n", NULL));
   EXPECT_EQ(level_tile(&level, 2, 1), TILE_WATER);
+}
+
+static void test_objects_in_fake_walls_stay_hidden(void) {
+  EXPECT(level_parse(&level, "---\nP  %o$k   D\n###########\n", NULL));
+  EXPECT_EQ(level_tile(&level, 4, 0), TILE_FAKE);
+  EXPECT_EQ(level_tile(&level, 5, 0), TILE_FAKE);
+  EXPECT_EQ(level_tile(&level, 6, 0), TILE_FAKE);
+  EXPECT_EQ(level_tile(&level, 7, 0), TILE_EMPTY);
+  EXPECT_EQ(level_cell_char(&level, 5, 0), '$');
 }
 
 static void test_rejects_bad_levels(void) {
@@ -200,6 +243,8 @@ static void test_object_chars_match_the_parser(void) {
 }
 
 int main(void) {
+  RUN_TEST(test_objects_in_fake_walls_stay_hidden);
+  RUN_TEST(test_switches_secrets_and_the_boss);
   RUN_TEST(test_parses_header_and_map);
   RUN_TEST(test_outside_the_map);
   RUN_TEST(test_ragged_rows_and_crlf);

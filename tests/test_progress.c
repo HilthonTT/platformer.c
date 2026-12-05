@@ -5,7 +5,7 @@
 
 static int record(uint64_t key, int time_ms, int score, unsigned gems,
                   int deaths, int coins) {
-  ProgressRun run = {time_ms, score, gems, deaths, coins};
+  ProgressRun run = {time_ms, score, gems, deaths, coins, false};
   return progress_record(key, &run);
 }
 
@@ -55,6 +55,32 @@ static void test_round_trip(void) {
          r->most_coins == 40);
 }
 
+static void test_secret_exit_is_remembered(void) {
+  progress_clear();
+  EXPECT_EQ(record(5, 1000, 10, 0u, 0, 0) & PROGRESS_SECRET, 0);
+  ProgressRun secret = {2000, 10, 0u, 0, 0, true};
+  EXPECT_EQ(progress_record(5, &secret), PROGRESS_SECRET);
+  EXPECT(progress_find(5)->secret);
+  /* A later run by the main door does not forget it. */
+  EXPECT_EQ(record(5, 3000, 10, 0u, 0, 0) & PROGRESS_SECRET, 0);
+  EXPECT(progress_find(5)->secret);
+
+  char text[256];
+  EXPECT(progress_format(text, sizeof(text)));
+  EXPECT(strncmp(text, "platformer progress 3\n", 22) == 0);
+  progress_clear();
+  EXPECT(progress_parse(text));
+  EXPECT(progress_find(5) != NULL && progress_find(5)->secret);
+
+  /* Version 2 files have no secret column; version 3 needs it. */
+  EXPECT(progress_parse("platformer progress 2\n0a 10 20 1 1 0 0\n"));
+  EXPECT(progress_find(10) != NULL && !progress_find(10)->secret);
+  EXPECT(progress_parse("platformer progress 3\n0a 10 20 1 1 0 0\n"));
+  EXPECT(progress_find(10) == NULL);
+  EXPECT(progress_parse("platformer progress 3\n0a 10 20 1 1 0 0 1\n"));
+  EXPECT(progress_find(10) != NULL && progress_find(10)->secret);
+}
+
 static void test_reads_version_1(void) {
   EXPECT(progress_parse("platformer progress 1\n0a 10 20 1\n"));
   const ProgressRecord *r = progress_find(10);
@@ -71,7 +97,7 @@ static void test_rejects_other_files(void) {
   record(1, 1, 1, 0u, 0, 0);
   EXPECT(!progress_parse("something else\n1 2 3 4\n"));
   EXPECT_EQ(progress_count(), 0);
-  EXPECT(!progress_parse("platformer progress 3\n0a 10 20 1 1 0 0\n"));
+  EXPECT(!progress_parse("platformer progress 4\n0a 10 20 1 1 0 0 0\n"));
   EXPECT(progress_parse("platformer progress 2\ngarbage\n0a 10 20 1 1 0 0\n"
                         "0b 10 20 1\n"));
   EXPECT_EQ(progress_count(), 1);
@@ -91,6 +117,7 @@ int main(void) {
   RUN_TEST(test_reads_version_1);
   RUN_TEST(test_rejects_other_files);
   RUN_TEST(test_format_reports_overflow);
+  RUN_TEST(test_secret_exit_is_remembered);
 
   return TEST_REPORT();
 }

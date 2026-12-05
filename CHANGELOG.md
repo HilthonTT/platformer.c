@@ -7,6 +7,29 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 
 ### Added
 
+- Switch blocks: red blocks (`[`) start solid and blue blocks (`]`) start
+  open. A lever swaps them for good each time you touch it, and a button
+  swaps them for five seconds, ticking as the time runs out, so you have
+  to race across before they swap back. A block that closes on you pushes
+  you out. In a level without switch blocks, levers and buttons are still
+  only scenery.
+- Fake walls (`%`): they look like ground, but you can walk through them.
+  Finding one reveals the whole hidden room behind it, and objects drawn
+  inside one are hidden with it.
+- Secret exits (`E`): a hidden door that finishes the level and unlocks the
+  bonus level named by the level's new `secret:` header. The level select
+  marks levels whose secret exit you found, and shows bonus levels after
+  the rest. Sky Garden hides one, which leads to the first bonus level,
+  Candy Vault.
+- A boss, the Stone King (`K`): it wakes when you come near and leaps at
+  you, and each landing sends a shockwave both ways along the floor.
+  After its last leap it is dazed and can be stomped; three stomps beat
+  it, and it leaps more often and faster after each. It drops a key when
+  beaten. A health bar shows during the fight, and it starts over if you
+  die.
+- Two new levels: Switchback, a factory built around levers, buttons and
+  switch blocks, and King's Hall, where the Stone King guards the way out.
+
 - Wall slides and wall jumps: hold toward a wall while falling to slide
   down it, and jump to push off. Wall jumps alternate between walls until
   you land, so shafts can be climbed but a single wall cannot.

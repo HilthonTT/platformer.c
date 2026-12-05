@@ -315,6 +315,62 @@ static void handle_event(App *app, const GameEvent *e) {
     assets_play(a, SFX_BOX);
     spawn_particles(ps, e->x, e->y, 8, (Color){255, 110, 120, 255}, 50, 0, 0);
     break;
+  case EVENT_SWAP:
+    assets_play_pitched(a, SFX_UNLOCK, e->value ? 1.15f : 0.9f);
+    shake(app, 1);
+    break;
+  case EVENT_TICK:
+    /* Higher, and louder to the ear, as the time runs out. */
+    assets_play_pitched(a, SFX_MOVE, e->value <= 2 ? 1.5f : 1.1f);
+    break;
+  case EVENT_SECRET:
+    assets_play_pitched(a, SFX_GEM, 1.25f);
+    spawn_particles(ps, e->x, e->y, 18, (Color){200, 160, 255, 255}, 70, 10, 0);
+    popup_text(ps, e->x, e->y - 6, "Secret!");
+    break;
+  case EVENT_BOSS_WAKE:
+    assets_play_pitched(a, SFX_CACKLE, 0.6f);
+    spawn_particles(ps, e->x, e->y, 12, (Color){210, 200, 190, 255}, 60, 30,
+                    60);
+    shake(app, 5);
+    break;
+  case EVENT_BOSS_SLAM:
+    assets_play_pitched(a, SFX_LAND, 0.6f);
+    assets_play_pitched(a, SFX_BOX, 0.7f);
+    spawn_particles(ps, e->x - 16, e->y, 10, (Color){210, 200, 190, 255}, 70,
+                    30, 120);
+    spawn_particles(ps, e->x + 16, e->y, 10, (Color){210, 200, 190, 255}, 70,
+                    30, 120);
+    shake(app, 5);
+    break;
+  case EVENT_BOSS_HIT:
+    assets_play_pitched(a, SFX_STOMP, 0.7f);
+    assets_play_pitched(a, SFX_HURT, 0.6f);
+    spawn_particles(ps, e->x, e->y, 20, (Color){255, 214, 92, 255}, 100, 30,
+                    150);
+    snprintf(text, sizeof(text), "+%d", SCORE_BOSS_HIT);
+    popup_text(ps, e->x, e->y, text);
+    shake(app, 6);
+    freeze(app, 0.15f);
+    break;
+  case EVENT_BOSS_DEFEAT:
+    assets_play_pitched(a, SFX_DIE, 0.6f);
+    assets_play(a, SFX_WIN);
+    for (int i = 0; i < 3; i++) {
+      static const Color RUBBLE[] = {
+          {150, 154, 170, 255}, {210, 200, 190, 255}, {255, 214, 92, 255}};
+      spawn_particles(ps, e->x, e->y, 24, RUBBLE[i], 150, 60, 250);
+    }
+    snprintf(text, sizeof(text), "+%d", e->value);
+    popup_text(ps, e->x, e->y - 20, text);
+    shake(app, 8);
+    freeze(app, 0.3f);
+    break;
+  case EVENT_CLANK:
+    assets_play_pitched(a, SFX_KEY, 0.55f);
+    spawn_particles(ps, e->x, e->y, 6, (Color){255, 255, 255, 255}, 50, 10,
+                    100);
+    break;
   case EVENT_WIN:
     assets_play(a, SFX_DOOR);
     assets_play(a, SFX_WIN);
@@ -397,6 +453,24 @@ bool play_start(App *app, int index) {
   return true;
 }
 
+/* The level "Next level" goes to after the one being played, or -1: the
+   bonus level its secret exit unlocks, if the player left that way; after
+   a bonus level, the level after the one that leads to it; otherwise the
+   next one, unless that is a bonus level. */
+static int next_level_index(const App *app) {
+  int index = app->level_index;
+  if (index < 0) {
+    return -1;
+  }
+  if (app->game.secret_exit && levels_secret_target(index) >= 0) {
+    return levels_secret_target(index);
+  }
+  int next =
+      levels_is_bonus(index) ? levels_secret_source(index) + 1 : index + 1;
+  return next > 0 && next < levels_count() && !levels_is_bonus(next) ? next
+                                                                     : -1;
+}
+
 typedef enum {
   CHOICE_NONE,
   CHOICE_RESUME,
@@ -435,8 +509,10 @@ static int overlay_items(const App *app, MenuItem *items) {
     items[n++] = leave;
     break;
   default:
-    if (builtin && !app->from_editor && app->level_index + 1 < levels_count()) {
-      items[n++] = (MenuItem){"Next level", CHOICE_NEXT};
+    if (builtin && !app->from_editor && next_level_index(app) >= 0) {
+      items[n++] = (MenuItem){
+          levels_is_bonus(next_level_index(app)) ? "Bonus level" : "Next level",
+          CHOICE_NEXT};
     }
     items[n++] = (MenuItem){"Play again", CHOICE_RESTART};
     items[n++] = leave;
@@ -484,7 +560,7 @@ static void apply_choice(App *app, Choice choice) {
     play_start(app, app->level_index);
     break;
   case CHOICE_NEXT:
-    play_start(app, app->level_index + 1);
+    play_start(app, next_level_index(app));
     break;
   case CHOICE_LEVELS:
     app->levels_cursor = app->level_index;
@@ -711,6 +787,57 @@ static void draw_hud(const App *app) {
   }
 }
 
+/* The boss's name and hit points, across the top while it fights. */
+static void draw_boss_bar(const App *app) {
+  const Game *g = &app->game;
+  if (g->boss < 0) {
+    return;
+  }
+  const Entity *boss = &g->entities[g->boss];
+  if (!boss->alive) {
+    return;
+  }
+
+  float cx = floorf(view_width(app) / 2);
+  float w = 120;
+  float alpha = boss->dying ? fmaxf(0, boss->timer / GAME_BOSS_DEFEAT) : 1;
+  hud_plate(cx - w / 2 - 6, 1, w + 12, 30, alpha);
+  ui_text_centered("STONE KING", cx, 3, 10,
+                   (Color){255, 224, 140, (unsigned char)(255 * alpha)});
+  float seg = (w - (float)(GAME_BOSS_HP - 1) * 3) / (float)GAME_BOSS_HP;
+  for (int i = 0; i < GAME_BOSS_HP; i++) {
+    Rectangle r = {cx - w / 2 + (float)i * (seg + 3), 18, seg, 8};
+    DrawRectangleRec(r, (Color){40, 30, 50, (unsigned char)(220 * alpha)});
+    if (i < boss->hp && !boss->dying) {
+      DrawRectangleRec((Rectangle){r.x + 1, r.y + 1, r.width - 2, r.height - 2},
+                       (Color){230, 70, 70, 255});
+      DrawRectangleRec((Rectangle){r.x + 1, r.y + 1, r.width - 2, 2},
+                       (Color){255, 150, 140, 255});
+    }
+  }
+}
+
+/* While a button keeps the switch blocks swapped, a bar running down
+   under the left of the HUD. */
+static void draw_switch_timer(const App *app) {
+  const Game *g = &app->game;
+  if (g->switch_timer <= 0) {
+    return;
+  }
+  float k = g->switch_timer / GAME_BUTTON_TIME;
+  float w = 60;
+  bool hurry = g->switch_timer < 2.0f;
+  bool blink = hurry && fmodf(g->switch_timer, 0.4f) < 0.2f;
+  hud_plate(1, 41, w + 8, 10, 1);
+  DrawRectangleRec((Rectangle){5, 44, w, 4}, (Color){40, 30, 50, 255});
+  Color fill =
+      g->swapped ? (Color){90, 150, 255, 255} : (Color){235, 80, 80, 255};
+  if (blink) {
+    fill = WHITE;
+  }
+  DrawRectangleRec((Rectangle){5, 44, floorf(w * k), 4}, fill);
+}
+
 static void draw_banner(const App *app) {
   const PlayState *ps = &app->play;
   if (ps->banner <= 0 || ps->overlay != OVERLAY_NONE) {
@@ -726,7 +853,9 @@ static void draw_banner(const App *app) {
   char heading[48];
 
   if (app->level_index >= 0) {
-    snprintf(heading, sizeof(heading), "LEVEL %d", app->level_index + 1);
+    snprintf(heading, sizeof(heading),
+             levels_is_bonus(app->level_index) ? "BONUS LEVEL %d" : "LEVEL %d",
+             levels_number(app->level_index));
   } else {
     snprintf(heading, sizeof(heading), "%s",
              app->from_editor ? "PLAYTEST" : "CUSTOM LEVEL");
@@ -801,7 +930,8 @@ void play_draw_ui(App *app) {
     snprintf(line, sizeof(line), "Out of lives at %s", text);
     ui_text_centered(line, cx, panel.y + 96, 20, UI_TEXT);
   } else {
-    ui_text_centered("LEVEL COMPLETE", cx, panel.y + 34, 40, UI_ACCENT);
+    ui_text_centered(g->secret_exit ? "SECRET EXIT!" : "LEVEL COMPLETE", cx,
+                     panel.y + 34, 40, UI_ACCENT);
 
     /* This run's medal, beside the gems. */
     int par = app->level.par;
@@ -859,9 +989,14 @@ void play_draw_ui(App *app) {
       stat_line("Medal", text, box, y + 128, false);
     }
 
-    if (!first && (ps->new_best & (PROGRESS_BEST_TIME | PROGRESS_BEST_SCORE |
-                                   PROGRESS_NEW_GEM)) != 0) {
-      float bob = floorf(sinf(app->time * 6.0f) * 2.0f);
+    float bob = floorf(sinf(app->time * 6.0f) * 2.0f);
+    if ((ps->new_best & PROGRESS_SECRET) != 0 && app->level_index >= 0 &&
+        levels_secret_target(app->level_index) >= 0) {
+      ui_text_centered("Bonus level unlocked!", cx,
+                       box.y + box.height + 14 + bob, 20, UI_ACCENT);
+    } else if (!first &&
+               (ps->new_best & (PROGRESS_BEST_TIME | PROGRESS_BEST_SCORE |
+                                PROGRESS_NEW_GEM)) != 0) {
       ui_text_centered("New best!", cx, box.y + box.height + 14 + bob, 20,
                        UI_ACCENT);
     }
@@ -911,6 +1046,8 @@ void play_draw(App *app) {
 
   if (ps->overlay == OVERLAY_NONE) {
     draw_hud(app);
+    draw_switch_timer(app);
+    draw_boss_bar(app);
     draw_banner(app);
   }
 }

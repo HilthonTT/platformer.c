@@ -31,7 +31,8 @@ bool theme_from_name(const char *name, Theme *out) {
 bool tile_is_solid(Tile tile) {
   return tile == TILE_GROUND || tile == TILE_BLOCK || tile == TILE_BOX ||
          tile == TILE_BOX_EMPTY || tile == TILE_LOCK ||
-         tile == TILE_BOX_HEART || tile == TILE_BOX_HEART_EMPTY;
+         tile == TILE_BOX_HEART || tile == TILE_BOX_HEART_EMPTY ||
+         tile == TILE_RED_SOLID || tile == TILE_BLUE_SOLID;
 }
 
 bool tile_is_one_way(Tile tile) {
@@ -127,6 +128,14 @@ static bool parse_header_line(Level *level, char *line, const char **err) {
       return false;
     }
     level->par = (int)par;
+  } else if (strcmp(key, "secret") == 0) {
+    size_t len = strlen(value);
+    if (len == 0 || len >= sizeof(level->secret) ||
+        strspn(value, "abcdefghijklmnopqrstuvwxyz0123456789-") != len) {
+      *err = "secret must be a level's file name, without .txt";
+      return false;
+    }
+    snprintf(level->secret, sizeof(level->secret), "%s", value);
   } else {
     *err = "unknown header key";
     return false;
@@ -181,6 +190,15 @@ static bool tile_for_char(char c, Tile *out) {
   case '&':
     *out = TILE_BOX_HEART;
     return true;
+  case '[':
+    *out = TILE_RED_SOLID;
+    return true;
+  case ']':
+    *out = TILE_BLUE_OPEN;
+    return true;
+  case '%':
+    *out = TILE_FAKE;
+    return true;
   default:
     return false;
   }
@@ -191,15 +209,20 @@ static bool spawn_for_char(char c, SpawnType *out) {
     char c;
     SpawnType type;
   } MAP[] = {
-      {'o', SPAWN_COIN},       {'$', SPAWN_GEM},        {'+', SPAWN_HEART},
-      {'k', SPAWN_KEY},        {'f', SPAWN_FOOD},       {'S', SPAWN_SPRING},
-      {'c', SPAWN_CHECKPOINT}, {'D', SPAWN_DOOR},       {'w', SPAWN_WALKER},
-      {'x', SPAWN_SPIKY},      {'b', SPAWN_BAT},        {'g', SPAWN_SAW},
-      {'M', SPAWN_PLATFORM_H}, {'V', SPAWN_PLATFORM_V}, {'*', SPAWN_DECOR},
-      {'C', SPAWN_CRUSHER},    {'h', SPAWN_HOPPER},     {'W', SPAWN_BIG_WALKER},
-      {'l', SPAWN_LEVER},      {'u', SPAWN_BUTTON},     {'T', SPAWN_TURRET},
-      {'R', SPAWN_RED_WALKER}, {'G', SPAWN_GHOST},      {'J', SPAWN_PUMPKIN},
-      {'F', SPAWN_FLAME},      {'v', SPAWN_ICICLE},
+      {'o', SPAWN_COIN},        {'$', SPAWN_GEM},
+      {'+', SPAWN_HEART},       {'k', SPAWN_KEY},
+      {'f', SPAWN_FOOD},        {'S', SPAWN_SPRING},
+      {'c', SPAWN_CHECKPOINT},  {'D', SPAWN_DOOR},
+      {'w', SPAWN_WALKER},      {'x', SPAWN_SPIKY},
+      {'b', SPAWN_BAT},         {'g', SPAWN_SAW},
+      {'M', SPAWN_PLATFORM_H},  {'V', SPAWN_PLATFORM_V},
+      {'*', SPAWN_DECOR},       {'C', SPAWN_CRUSHER},
+      {'h', SPAWN_HOPPER},      {'W', SPAWN_BIG_WALKER},
+      {'l', SPAWN_LEVER},       {'u', SPAWN_BUTTON},
+      {'T', SPAWN_TURRET},      {'R', SPAWN_RED_WALKER},
+      {'G', SPAWN_GHOST},       {'J', SPAWN_PUMPKIN},
+      {'F', SPAWN_FLAME},       {'v', SPAWN_ICICLE},
+      {'E', SPAWN_SECRET_DOOR}, {'K', SPAWN_BOSS},
   };
 
   for (size_t i = 0; i < sizeof(MAP) / sizeof(MAP[0]); i++) {
@@ -387,6 +410,23 @@ static bool parse(Level *level, const char *text, const char **err,
     }
   }
 
+  /* One drawn inside a fake wall is hidden in it, and so are objects next
+     to it, so a row of them can fill a hidden room. */
+  for (bool changed = true; changed;) {
+    changed = false;
+    for (int i = 0; i < level->spawn_count; i++) {
+      int sx = level->spawns[i].x;
+      int sy = level->spawns[i].y;
+      if (level->tiles[sy][sx] == TILE_EMPTY &&
+          (level_tile(level, sx - 1, sy) == TILE_FAKE ||
+           level_tile(level, sx + 1, sy) == TILE_FAKE ||
+           level_tile(level, sx, sy - 1) == TILE_FAKE)) {
+        level->tiles[sy][sx] = TILE_FAKE;
+        changed = true;
+      }
+    }
+  }
+
   if (draft) {
     if (!has_start) {
       level->start_x = -1;
@@ -447,6 +487,15 @@ static char tile_char(Tile tile) {
   case TILE_BOX_HEART:
   case TILE_BOX_HEART_EMPTY:
     return '&';
+  case TILE_RED_SOLID:
+  case TILE_RED_OPEN:
+    return '[';
+  case TILE_BLUE_SOLID:
+  case TILE_BLUE_OPEN:
+    return ']';
+  case TILE_FAKE:
+  case TILE_FAKE_SEEN:
+    return '%';
   case TILE_EMPTY:
     break;
   }
@@ -454,7 +503,7 @@ static char tile_char(Tile tile) {
 }
 
 static char spawn_char(SpawnType type) {
-  static const char CHARS[] = "o$+kfScDwxbgMV*ChWluTRGJFv";
+  static const char CHARS[] = "o$+kfScDwxbgMV*ChWluTRGJFvEK";
   return (int)type >= 0 && (size_t)type < sizeof(CHARS) - 1 ? CHARS[type] : ' ';
 }
 
@@ -506,6 +555,10 @@ bool level_format(const Level *level, char *out, int size) {
                      theme_name(level->theme));
   if (level->par > 0 && len >= 0 && len < size) {
     len += snprintf(out + len, (size_t)(size - len), "par: %d\n", level->par);
+  }
+  if (level->secret[0] != '\0' && len >= 0 && len < size) {
+    len += snprintf(out + len, (size_t)(size - len), "secret: %s\n",
+                    level->secret);
   }
   if (len >= 0 && len < size) {
     len += snprintf(out + len, (size_t)(size - len), "---\n");

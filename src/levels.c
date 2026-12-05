@@ -1,5 +1,6 @@
 #include "levels.h"
 
+#include "level.h"
 #include "progress.h"
 
 #include <stdio.h>
@@ -69,4 +70,65 @@ uint64_t levels_key(int index) {
   char id[128];
   snprintf(id, sizeof(id), "built-in level %s\n", name);
   return progress_key(id);
+}
+
+bool levels_is_bonus(int index) {
+  const char *name = levels_name(index);
+  return name != NULL && strncmp(name, "bonus-", 6) == 0;
+}
+
+int levels_find(const char *name) {
+  for (int i = 0; name != NULL && name[0] != '\0' && i < levels_count(); i++) {
+    if (strcmp(levels_name(i), name) == 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/* Where each level's secret exit leads, worked out once. */
+static int secret_targets(int index) {
+  static int targets[256];
+  static bool known = false;
+  _Static_assert(sizeof(LEVEL_TEXTS) / sizeof(LEVEL_TEXTS[0]) <= 256,
+                 "too many levels for secret_targets");
+  if (!known) {
+    static Level level;
+    for (int i = 0; i < levels_count(); i++) {
+      targets[i] = level_parse(&level, levels_get(i), NULL)
+                       ? levels_find(level.secret)
+                       : -1;
+    }
+    known = true;
+  }
+  return index >= 0 && index < levels_count() ? targets[index] : -1;
+}
+
+int levels_secret_target(int index) {
+  return secret_targets(index);
+}
+
+int levels_secret_source(int index) {
+  for (int i = 0; i < levels_count(); i++) {
+    if (secret_targets(i) == index) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+int levels_main_count(void) {
+  int count = 0;
+  for (int i = 0; i < levels_count(); i++) {
+    count += !levels_is_bonus(i);
+  }
+  return count;
+}
+
+int levels_number(int index) {
+  int number = 0;
+  for (int i = 0; i <= index && i < levels_count(); i++) {
+    number += levels_is_bonus(i) == levels_is_bonus(index);
+  }
+  return number;
 }

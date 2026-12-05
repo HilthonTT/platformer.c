@@ -26,14 +26,22 @@ static bool stand[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
 static bool spring[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
 static bool reached[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH];
 
+/* Switch blocks are open one way or the other, so they never block the
+   way, but either kind can be stood on. */
+static bool is_switch(Tile tile) {
+  return tile == TILE_RED_SOLID || tile == TILE_RED_OPEN ||
+         tile == TILE_BLUE_SOLID || tile == TILE_BLUE_OPEN;
+}
+
 static bool blocked(int x, int y) {
   Tile tile = level_tile(&level, x, y);
-  return tile != TILE_LOCK && tile_is_solid(tile);
+  return tile != TILE_LOCK && !is_switch(tile) && tile_is_solid(tile);
 }
 
 static bool supports(int x, int y) {
   Tile tile = level_tile(&level, x, y);
-  return blocked(x, y) || tile_is_one_way(tile) || tile == TILE_LADDER;
+  return blocked(x, y) || tile_is_one_way(tile) || tile == TILE_LADDER ||
+         is_switch(tile);
 }
 
 static bool stops(int x, int y) {
@@ -195,8 +203,10 @@ static void test_every_level_has_keys_for_its_locks(void) {
     EXPECT(level_parse(&level, levels_get(i), NULL));
     int keys = 0;
     int locks = 0;
+    /* A boss drops a key when it is beaten. */
     for (int s = 0; s < level.spawn_count; s++) {
-      keys += level.spawns[s].type == SPAWN_KEY;
+      keys += level.spawns[s].type == SPAWN_KEY ||
+              level.spawns[s].type == SPAWN_BOSS;
     }
     for (int y = 0; y < level.height; y++) {
       for (int x = 0; x < level.width; x++) {
@@ -216,7 +226,7 @@ static void test_every_level_looks_finishable(void) {
     for (int s = 0; s < level.spawn_count; s++) {
       const Spawn *spawn = &level.spawns[s];
       if (spawn->type != SPAWN_DOOR && spawn->type != SPAWN_GEM &&
-          spawn->type != SPAWN_KEY) {
+          spawn->type != SPAWN_KEY && spawn->type != SPAWN_SECRET_DOOR) {
         continue;
       }
 
@@ -411,6 +421,40 @@ static void test_level_keys_are_stable(void) {
   }
 }
 
+/* Each bonus level is unlocked by exactly one level's secret exit, and
+   every secret exit leads to a bonus level. */
+static void test_secret_exits_lead_to_bonus_levels(void) {
+  for (int i = 0; i < levels_count(); i++) {
+    EXPECT(level_parse(&level, levels_get(i), NULL));
+    int exits = 0;
+    for (int s = 0; s < level.spawn_count; s++) {
+      exits += level.spawns[s].type == SPAWN_SECRET_DOOR;
+    }
+    int target = levels_secret_target(i);
+    bool ok = (exits > 0) == (level.secret[0] != '\0') &&
+              (exits == 0 || (target >= 0 && levels_is_bonus(target)));
+    if (!ok) {
+      fprintf(stderr, "  level %d: secret exit and header do not match\n",
+              i + 1);
+    }
+    EXPECT(ok);
+
+    if (levels_is_bonus(i)) {
+      int sources = 0;
+      for (int j = 0; j < levels_count(); j++) {
+        sources += levels_secret_target(j) == i;
+      }
+      EXPECT_EQ(sources, 1);
+      EXPECT(!levels_is_bonus(levels_secret_source(i)));
+    }
+  }
+
+  /* Bonus levels come after the rest, so level numbers stay put. */
+  for (int i = 1; i < levels_count(); i++) {
+    EXPECT(!levels_is_bonus(i - 1) || levels_is_bonus(i));
+  }
+}
+
 int main(void) {
   RUN_TEST(test_every_level_parses);
   RUN_TEST(test_every_level_has_keys_for_its_locks);
@@ -422,6 +466,7 @@ int main(void) {
   RUN_TEST(test_no_pipe_ends_in_the_air);
   RUN_TEST(test_waterfalls_have_a_source);
   RUN_TEST(test_level_keys_are_stable);
+  RUN_TEST(test_secret_exits_lead_to_bonus_levels);
 
   return TEST_REPORT();
 }

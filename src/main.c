@@ -395,7 +395,19 @@ uint64_t app_level_key(const App *a) {
 
 bool app_level_unlocked(const App *a, int index) {
   (void)a;
-  return index == 0 || progress_find(levels_key(index - 1)) != NULL;
+  if (levels_is_bonus(index)) {
+    const ProgressRecord *record =
+        progress_find(levels_key(levels_secret_source(index)));
+    return record != NULL && record->secret;
+  }
+
+  /* Otherwise the level before it, not counting bonus levels, has to be
+     finished. */
+  int before = index - 1;
+  while (before >= 0 && levels_is_bonus(before)) {
+    before--;
+  }
+  return before < 0 || progress_find(levels_key(before)) != NULL;
 }
 
 int app_record_run(App *a) {
@@ -405,6 +417,7 @@ int app_record_run(App *a) {
       .gems = a->game.gems,
       .deaths = a->game.deaths,
       .coins = a->game.coins,
+      .secret = a->game.secret_exit,
   };
   int better = progress_record(app_level_key(a), &run);
   if (better < 0) {
@@ -765,7 +778,9 @@ static bool parse_args(int argc, char **argv, Options *o) {
 
 #ifdef PLATFORMER_CAPTURE
 /* Commands for capture scripts that need the game:
-     finish LEVEL SECONDS SCORE GEMS   record a finished run (not saved)
+     finish LEVEL SECONDS SCORE GEMS [secret]
+                                       record a finished run (not saved),
+                                       by the secret exit if asked
      screen menu|levels|settings|controls|custom|editor
                                        switch screen
      overlay pause|complete|gameover|lives
@@ -777,11 +792,14 @@ static bool capture_command(const char *command, const char *args) {
     float seconds;
     int score;
     unsigned gems;
-    if (sscanf(args, "%d %f %d %u", &level, &seconds, &score, &gems) != 4 ||
+    char secret[16] = "";
+    if (sscanf(args, "%d %f %d %u %15s", &level, &seconds, &score, &gems,
+               secret) < 4 ||
         levels_get(level - 1) == NULL) {
       return false;
     }
-    ProgressRun run = {(int)lroundf(seconds * 1000.0f), score, gems, 0, 0};
+    ProgressRun run = {(int)lroundf(seconds * 1000.0f), score, gems, 0, 0,
+                       strcmp(secret, "secret") == 0};
     progress_record(levels_key(level - 1), &run);
     return true;
   }

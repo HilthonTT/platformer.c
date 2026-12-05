@@ -90,14 +90,20 @@ void menus_init(App *app) {
   app->demo_x = 0;
 }
 
-/* The first level not finished yet, or the last one. */
+/* The first level not finished yet, or the last one, not counting bonus
+   levels. */
 static int next_level(void) {
+  int last = 0;
   for (int i = 0; i < levels_count(); i++) {
+    if (levels_is_bonus(i)) {
+      continue;
+    }
     if (progress_find(levels_key(i)) == NULL) {
       return i;
     }
+    last = i;
   }
-  return levels_count() - 1;
+  return last;
 }
 
 static void menu_choose(App *app, int item) {
@@ -158,7 +164,7 @@ static void draw_title(App *app) {
   ui_text_centered(title, cx, 110, 80, UI_TEXT);
   char subtitle[64];
   snprintf(subtitle, sizeof(subtitle), "A little adventure in %d levels",
-           levels_count());
+           levels_main_count());
   ui_text_centered(subtitle, cx, 208, 20, UI_TEXT);
 
   int sprite = render_skin_sprite(app->settings.skin);
@@ -310,11 +316,12 @@ static void draw_card(App *app, int i) {
                      UI_ACCENT);
   }
 
+  bool bonus = levels_is_bonus(i);
   if (!app_level_unlocked(app, i)) {
     ui_panel(a, r, UI_PANEL);
     float mid = r.y + r.height / 2;
     ui_sprite(a, SHEET_TILES, SPRITE_LOCK, cx - 27, mid - 46, 3, WHITE);
-    ui_text_centered("Locked", cx, mid + 16, 20, UI_TEXT);
+    ui_text_centered(bonus ? "Secret" : "Locked", cx, mid + 16, 20, UI_TEXT);
     return;
   }
 
@@ -322,7 +329,7 @@ static void draw_card(App *app, int i) {
   const ProgressRecord *record = progress_find(levels_key(i));
 
   char number[16];
-  snprintf(number, sizeof(number), "%d", i + 1);
+  snprintf(number, sizeof(number), bonus ? "B%d" : "%d", levels_number(i));
   ui_text_centered(number, cx, r.y + 12, 40, UI_INK);
   if (level_parse(&level, levels_get(i), NULL)) {
     ui_text_centered(level.title, cx, r.y + 58, 20, UI_INK);
@@ -338,6 +345,11 @@ static void draw_card(App *app, int i) {
 
   if (record != NULL) {
     ui_sprite(a, SHEET_TILES, SPRITE_FLAG, r.x + r.width - 46, r.y + 8, 2,
+              WHITE);
+  }
+  /* A key under the flag once the secret exit that leads on is found. */
+  if (record != NULL && record->secret && levels_secret_target(i) >= 0) {
+    ui_sprite(a, SHEET_TILES, SPRITE_KEY, r.x + r.width - 48, r.y + 30, 1.5f,
               WHITE);
   }
   /* The medal for the best time, or an empty one still to win. */
@@ -401,8 +413,18 @@ static void draw_levels(App *app) {
   char text[128];
   static Level level;
   int par = level_parse(&level, levels_get(sel), NULL) ? level.par : 0;
-  if (!app_level_unlocked(app, sel)) {
-    snprintf(text, sizeof(text), "Finish level %d to unlock this one", sel);
+  if (!app_level_unlocked(app, sel) && levels_is_bonus(sel)) {
+    int source = levels_secret_source(sel);
+    if (source >= 0) {
+      snprintf(text, sizeof(text),
+               "Find the secret exit in level %d to unlock this one",
+               levels_number(source));
+    } else {
+      snprintf(text, sizeof(text), "A secret level");
+    }
+  } else if (!app_level_unlocked(app, sel)) {
+    snprintf(text, sizeof(text), "Finish level %d to unlock this one",
+             levels_number(sel) - 1);
   } else if (record != NULL) {
     record_summary(record, par, text, sizeof(text));
   } else if (par > 0) {

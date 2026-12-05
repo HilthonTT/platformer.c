@@ -4,10 +4,13 @@ A 2D pixel-art platformer written in C11 with [raylib](https://www.raylib.com/).
 
 ![Playing through the first level](docs/gameplay.gif)
 
-- 13 built-in levels across seven worlds: grassland, desert, snow, farm, candy, factory and castle.
+- 15 built-in levels across seven worlds: grassland, desert, snow, farm, candy, factory and castle, plus a bonus level behind a secret exit.
 - Run, jump (hold for a higher jump), slide down walls and wall-jump up shafts, climb ladders, swim, and bounce on springs, enemies and moving platforms.
 - Enemies to stomp (walkers, bats, red walkers that charge, ghosts that only move while you look away, pumpkins that roll at you) or avoid (spiky walkers, spike balls, flame jets and falling icicles), turrets that fire slow shots you can jump or stomp, plus spikes and bottomless pits. Stomps in a row without landing double the points each time: 100, 200, 400, up to 1600.
+- A boss, the Stone King, who leaps at you and sends shockwaves along the floor. Stomp it while it is dazed, three times.
+- Levers and buttons that swap red and blue switch blocks: for good, or for five seconds to race across.
 - Coins, coin boxes, food, hearts, and keys that open locked gates.
+- Fake walls that hide secret rooms, and secret exits that unlock bonus levels.
 - Three hidden gems in every level, checkpoints, and a level select that shows the gems you have found and your best time and score.
 - A gold, silver or bronze medal for your best time on every level: gold within the level's par time, silver within one and a half times it, bronze within twice it.
 - Menus with mouse, keyboard or gamepad, and on-screen button prompts that switch between keyboard and gamepad.
@@ -61,6 +64,8 @@ Each level from start to door, recorded with `make level-tours` (see [Screenshot
 | 13. Chimney Rise (factory) |  |
 | --- | --- |
 | ![Chimney Rise](docs/levels/13-chimney-rise.gif) |  |
+
+Levels 14 (Switchback) and 15 (King's Hall) and the bonus level, Candy Vault, are not recorded yet.
 
 </details>
 
@@ -139,7 +144,7 @@ par: 30
 #####################   ############
 ```
 
-`theme` is one of `grass`, `sand`, `snow`, `farm`, `candy`, `factory` or `castle`. `par` is optional: the time in whole seconds that earns a gold medal. Without it the level has no medals.
+`theme` is one of `grass`, `sand`, `snow`, `farm`, `candy`, `factory` or `castle`. `par` is optional: the time in whole seconds that earns a gold medal. Without it the level has no medals. `secret` is optional too: the file name, without `.txt`, of the built-in bonus level that the level's secret exit unlocks. Bonus levels are the built-in levels whose file names start with `bonus-`.
 
 | Character | Meaning                | Character | Meaning                                  |
 | --------- | ---------------------- | --------- | ---------------------------------------- |
@@ -159,15 +164,21 @@ par: 30
 | `m`       | mushroom cap (one-way) | `W`       | big walker (takes two stomps)            |
 | `&`       | heart box              | `h`       | hopper (can be stomped)                  |
 |           |                        | `C`       | crusher: drops when you pass below, can be stood on |
-|           |                        | `l` `u`   | lever, button (scenery that reacts to touch) |
+|           |                        | `l`       | lever: swaps the switch blocks each time you touch it |
+|           |                        | `u`       | button: swaps the switch blocks for five seconds |
 |           |                        | `T`       | turret: faces you, glows, then fires along its row; stomp it or its shots |
 |           |                        | `R`       | red walker: charges when it sees you along its row (can be stomped) |
 |           |                        | `G`       | ghost: drifts after you through walls, but freezes while you face it (can be stomped) |
 |           |                        | `J`       | pumpkin: wakes when you come near and rolls at you (can be stomped) |
 |           |                        | `F`       | flame jet: a floor vent that shoots a flame two tiles high now and then |
 |           |                        | `v`       | icicle: hangs under a ceiling, falls when you pass below, grows back |
+| `[`       | red switch block, solid until swapped | `E` | secret exit: a hidden door that also unlocks the bonus level named by `secret` |
+| `]`       | blue switch block, open until swapped | `K` | boss: the Stone King, who drops a key when beaten |
+| `%`       | fake wall: looks like ground, can be walked through; objects drawn in or next to it are hidden in it | | |
 
 Moving platforms and spike balls turn around at walls and at `!`. A jump rises about 3 tiles and clears gaps of about 4 tiles. Holding toward a wall while falling slides down it, and jumping then pushes off. A wall jump has to push off the opposite wall to the last one until the player lands, so a shaft up to about 4 tiles wide can be climbed but a single wall cannot: next to one wall, a jump and a wall jump reach about 6 tiles.
+
+Levers and buttons swap every switch block in the level: a lever for good, a button for five seconds, after which they swap back. Without switch blocks in the level they are only scenery. Fill a hidden room with fake wall, not just its entrance, so it cannot be seen until it is found.
 
 ### Back layer
 

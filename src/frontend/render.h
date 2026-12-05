@@ -62,7 +62,8 @@ void render_stamp_icon(const Assets *assets, Theme theme, char c, float x,
                        float y, float size);
 
 /* Draws the picture of a piece that has no plain sprite (a turret, red
-   walker, ghost, pumpkin, flame jet or icicle), for the editor: scale
+   walker, ghost, pumpkin, flame jet, icicle, switch block, fake wall,
+   secret exit or the boss), for the editor: scale
    times its size, the middle of its bottom edge at (cx, bottom). Returns
    false, drawing nothing, for any other character. */
 bool render_piece_icon(const Assets *assets, char c, float cx, float bottom,

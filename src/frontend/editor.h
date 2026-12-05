@@ -30,6 +30,8 @@ typedef struct {
   Theme theme;
   /* The level's par time, kept as it was loaded; 0 for none. */
   int par;
+  /* The bonus level the secret exit leads to, kept as it was loaded. */
+  char secret[LEVEL_TITLE_MAX];
   int width;
   int height;
   /* The map, one level character per cell, and the back layer behind

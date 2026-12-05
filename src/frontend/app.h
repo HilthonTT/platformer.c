@@ -172,7 +172,8 @@ int app_record_run(App *app);
 void app_save_progress(App *app);
 
 /* Whether built-in level index can be played: the first one always, the
-   others once the one before is finished. */
+   others once the one before is finished, and a bonus level once the
+   secret exit that leads to it has been found. */
 bool app_level_unlocked(const App *app, int index);
 
 const char *app_level_text(const App *app);

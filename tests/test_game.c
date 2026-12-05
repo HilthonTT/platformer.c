@@ -2,11 +2,14 @@
 #include "test.h"
 
 #include <math.h>
+#include <stdint.h>
+#include <string.h>
 
 static Level level;
 static Game game;
 /* One bit per EventType seen since the last load or run. */
-static unsigned seen;
+static uint64_t seen;
+_Static_assert(EVENT_CLANK < 64, "too many event types for seen");
 
 static const GameInput NONE = {0};
 static const GameInput RIGHT = {.right = true};
@@ -29,13 +32,13 @@ static void run(GameInput input, int steps) {
   for (int i = 0; i < steps; i++) {
     game_step(&game, &input);
     for (int e = 0; e < game.event_count; e++) {
-      seen |= 1u << game.events[e].type;
+      seen |= (uint64_t)1 << game.events[e].type;
     }
   }
 }
 
 static bool saw(EventType type) {
-  return (seen & (1u << type)) != 0;
+  return (seen & ((uint64_t)1 << type)) != 0;
 }
 
 static float feet(void) {
@@ -905,6 +908,234 @@ static void test_crusher_under_a_ceiling_falls(void) {
   EXPECT(fabsf(crusher->y + crusher->h - (float)(4 * TILE_SIZE)) < 0.01f);
 }
 
+static Entity *find_entity(EntityType type) {
+  for (int i = 0; i < game.entity_count; i++) {
+    if (game.entities[i].type == type) {
+      return &game.entities[i];
+    }
+  }
+  return NULL;
+}
+
+static void test_lever_swaps_switch_blocks_for_good(void) {
+  load("---\n"
+       "P l  [ ]  D\n"
+       "###########\n");
+  EXPECT(game.has_switches);
+  EXPECT_EQ(game_tile(&game, 5, 0), TILE_RED_SOLID);
+  EXPECT_EQ(game_tile(&game, 7, 0), TILE_BLUE_OPEN);
+  /* Walking onto the lever swaps them, once per touch. */
+  run(RIGHT, 50);
+  EXPECT(game.swapped);
+  EXPECT(saw(EVENT_SWAP));
+  EXPECT_EQ(game_tile(&game, 5, 0), TILE_RED_OPEN);
+  EXPECT_EQ(game_tile(&game, 7, 0), TILE_BLUE_SOLID);
+  EXPECT_EQ(find_entity(ENT_LEVER)->index, 1);
+  /* It lasts, and the blue block now stops the player. */
+  run(RIGHT, 600);
+  EXPECT(game.swapped);
+  EXPECT(fabsf(game.player.x + (float)PLAYER_WIDTH - 7 * TILE_SIZE) < 0.01f);
+}
+
+static void test_button_swaps_switch_blocks_for_a_while(void) {
+  load("---\n"
+       "Pu  [  D\n"
+       "########\n");
+  run(RIGHT, 20);
+  EXPECT(game.swapped);
+  EXPECT(game.switch_timer > GAME_BUTTON_TIME - 0.5f);
+  EXPECT_EQ(game_tile(&game, 4, 0), TILE_RED_OPEN);
+  run(NONE, (int)(2.0f / GAME_DT));
+  EXPECT(saw(EVENT_TICK));
+  run(NONE, (int)(GAME_BUTTON_TIME / GAME_DT));
+  EXPECT(!game.swapped);
+  EXPECT_EQ(game.switch_timer, 0.0f);
+  EXPECT_EQ(game_tile(&game, 4, 0), TILE_RED_SOLID);
+}
+
+static void test_levers_and_buttons_are_scenery_without_switch_blocks(void) {
+  load("---\n"
+       "Pu l  D\n"
+       "#######\n");
+  EXPECT(!game.has_switches);
+  run(RIGHT, 80);
+  EXPECT(saw(EVENT_SWITCH));
+  EXPECT(!saw(EVENT_SWAP));
+  EXPECT_EQ(game.switch_timer, 0.0f);
+}
+
+static void test_a_block_closing_on_the_player_pushes_them_out(void) {
+  load("---\n"
+       "       \n"
+       "P l]  D\n"
+       "#######\n");
+  run(NONE, 30);
+  /* Stand half in the blue block's cell, touching the lever. */
+  game.player.x = 3 * TILE_SIZE - 6;
+  run(NONE, 1);
+  EXPECT(game.swapped);
+  EXPECT_EQ(game_tile(&game, 3, 1), TILE_BLUE_SOLID);
+  run(NONE, 120);
+  const Player *p = &game.player;
+  bool inside = p->x < 4 * TILE_SIZE && p->x + PLAYER_WIDTH > 3 * TILE_SIZE &&
+                p->y < 2 * TILE_SIZE && p->y + PLAYER_HEIGHT > TILE_SIZE;
+  EXPECT(!inside);
+  EXPECT(p->on_ground);
+  EXPECT_EQ(p->hp, GAME_MAX_HP);
+}
+
+static void test_fake_walls_are_walked_through_and_found(void) {
+  load("---\n"
+       "P  %%$  D\n"
+       "#########\n");
+  EXPECT_EQ(game.secrets, 0);
+  run(RIGHT, 70);
+  EXPECT_EQ(game_tile(&game, 3, 0), TILE_FAKE_SEEN);
+  /* The whole wall shows at once, and counts as one secret. */
+  EXPECT_EQ(game_tile(&game, 4, 0), TILE_FAKE_SEEN);
+  EXPECT_EQ(game.secrets, 1);
+  EXPECT(saw(EVENT_SECRET));
+  run(RIGHT, 30);
+  EXPECT(game_gems_collected(&game) == 1);
+}
+
+static void test_secret_exit_wins_and_says_so(void) {
+  load("secret: bonus-test\n"
+       "---\n"
+       "P E   D\n"
+       "#######\n");
+  EXPECT(strcmp(level.secret, "bonus-test") == 0);
+  run(RIGHT, 60);
+  EXPECT_EQ(game.status, GAME_WON);
+  EXPECT(game.secret_exit);
+  EXPECT(saw(EVENT_SECRET));
+}
+
+static const char BOSS_ARENA[] = "---\n"
+                                 "#                            #\n"
+                                 "#                            #\n"
+                                 "#                            #\n"
+                                 "#                            #\n"
+                                 "#                            #\n"
+                                 "#                            #\n"
+                                 "#                            #\n"
+                                 "#P              K           D#\n"
+                                 "##############################\n";
+
+/* Runs until the boss is in state index, or gives up after steps. */
+static bool run_until_boss(Entity *boss, int index, int steps) {
+  for (int i = 0; i < steps && boss->index != index; i++) {
+    run(NONE, 1);
+  }
+  return boss->index == index;
+}
+
+/* Drops the player onto the boss from just above it. */
+static void drop_on_boss(const Entity *boss) {
+  game.player.x = boss->x + boss->w / 2 - (float)PLAYER_WIDTH / 2;
+  game.player.y = boss->y - (float)PLAYER_HEIGHT - 6;
+  game.player.vy = 120;
+  game.player.on_ground = false;
+  game.player.invulnerable = 0;
+}
+
+static void test_boss_wakes_leaps_and_sends_shockwaves(void) {
+  load(BOSS_ARENA);
+  Entity *boss = find_entity(ENT_BOSS);
+  EXPECT(boss != NULL);
+  EXPECT_EQ(boss->hp, GAME_BOSS_HP);
+  run(NONE, 30);
+  /* Too far away to notice the player. */
+  EXPECT_EQ(boss->index, 0);
+  EXPECT_EQ(game.boss, -1);
+  game.player.x = 7 * TILE_SIZE;
+  run(NONE, 2);
+  EXPECT(saw(EVENT_BOSS_WAKE));
+  EXPECT(game.boss >= 0);
+  /* Keep the player out of the way, high above, while it fights. */
+  game.player.invulnerable = 100;
+  EXPECT(run_until_boss(boss, 3, 600));
+  float start = boss->x;
+  EXPECT(run_until_boss(boss, 4, 600));
+  EXPECT(saw(EVENT_BOSS_SLAM));
+  EXPECT(boss->x < start);
+  EXPECT(find_entity(ENT_WAVE) != NULL);
+}
+
+static void test_shockwave_hurts_unless_jumped(void) {
+  load(BOSS_ARENA);
+  Entity *boss = find_entity(ENT_BOSS);
+  game.player.x = 9 * TILE_SIZE;
+  run(NONE, 2);
+  EXPECT(run_until_boss(boss, 4, 900));
+  /* Standing still on the floor, a wave reaches the player. */
+  for (int i = 0;
+       i < 600 && game.player.hp == GAME_MAX_HP && game.status == GAME_PLAYING;
+       i++) {
+    run(NONE, 1);
+  }
+  EXPECT(game.player.hp < GAME_MAX_HP || game.status != GAME_PLAYING);
+}
+
+static void test_boss_takes_stomps_only_while_dazed(void) {
+  load(BOSS_ARENA);
+  Entity *boss = find_entity(ENT_BOSS);
+  game.player.x = 7 * TILE_SIZE;
+  run(NONE, 2);
+  EXPECT(run_until_boss(boss, 2, 600));
+
+  /* Not dazed: the player bounces off, unhurt, and it is unharmed. */
+  drop_on_boss(boss);
+  run(NONE, 12);
+  EXPECT(saw(EVENT_CLANK));
+  EXPECT_EQ(boss->hp, GAME_BOSS_HP);
+  EXPECT_EQ(game.player.hp, GAME_MAX_HP);
+  EXPECT(game.player.vy < 0);
+
+  for (int hit = GAME_BOSS_HP - 1; hit >= 0; hit--) {
+    game.player.invulnerable = 100;
+    game.player.x = TILE_SIZE;
+    game.player.y = 8 * TILE_SIZE - 40;
+    EXPECT(run_until_boss(boss, 4, 2000));
+    drop_on_boss(boss);
+    run(NONE, 12);
+    EXPECT_EQ(boss->hp, hit);
+  }
+  EXPECT(boss->dying);
+  EXPECT(saw(EVENT_BOSS_HIT));
+  EXPECT(saw(EVENT_BOSS_DEFEAT));
+  EXPECT(find_entity(ENT_KEY) != NULL);
+  EXPECT(game.score >= SCORE_BOSS);
+  run(NONE, (int)(GAME_BOSS_DEFEAT / GAME_DT) + 2);
+  EXPECT(!boss->alive);
+}
+
+static void test_boss_starts_over_when_the_player_dies(void) {
+  load(BOSS_ARENA);
+  Entity *boss = find_entity(ENT_BOSS);
+  game.player.x = 7 * TILE_SIZE;
+  run(NONE, 2);
+  EXPECT(run_until_boss(boss, 4, 900));
+  drop_on_boss(boss);
+  run(NONE, 12);
+  EXPECT_EQ(boss->hp, GAME_BOSS_HP - 1);
+
+  game.player.hp = 1;
+  game.player.invulnerable = 0;
+  game.player.x = 3 * TILE_SIZE;
+  game.player.y = 8 * TILE_SIZE - (float)PLAYER_HEIGHT;
+  for (int i = 0; i < 2000 && game.status == GAME_PLAYING; i++) {
+    run(NONE, 1);
+  }
+  EXPECT_EQ(game.status, GAME_DEAD);
+  run(NONE, (int)(GAME_RESPAWN_DELAY / GAME_DT) + 2);
+  EXPECT_EQ(game.status, GAME_PLAYING);
+  EXPECT_EQ(boss->hp, GAME_BOSS_HP);
+  EXPECT_EQ(boss->index, 0);
+  EXPECT_EQ(boss->x, boss->home_x);
+  EXPECT_EQ(game.boss, -1);
+}
+
 int main(void) {
   RUN_TEST(test_falls_and_lands);
   RUN_TEST(test_walks_until_a_wall);
@@ -950,6 +1181,16 @@ int main(void) {
   RUN_TEST(test_icicle_falls_breaks_and_grows_back);
   RUN_TEST(test_unlit_flame_jet_is_harmless);
   RUN_TEST(test_crusher_under_a_ceiling_falls);
+  RUN_TEST(test_lever_swaps_switch_blocks_for_good);
+  RUN_TEST(test_button_swaps_switch_blocks_for_a_while);
+  RUN_TEST(test_levers_and_buttons_are_scenery_without_switch_blocks);
+  RUN_TEST(test_a_block_closing_on_the_player_pushes_them_out);
+  RUN_TEST(test_fake_walls_are_walked_through_and_found);
+  RUN_TEST(test_secret_exit_wins_and_says_so);
+  RUN_TEST(test_boss_wakes_leaps_and_sends_shockwaves);
+  RUN_TEST(test_shockwave_hurts_unless_jumped);
+  RUN_TEST(test_boss_takes_stomps_only_while_dazed);
+  RUN_TEST(test_boss_starts_over_when_the_player_dies);
 
   return TEST_REPORT();
 }

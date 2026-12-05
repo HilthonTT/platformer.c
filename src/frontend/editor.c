@@ -52,8 +52,13 @@ static const Brush BRUSHES[] = {
     {'J', "Pumpkin (rolls at you)", SHEET_CHARACTERS, -1},
     {'F', "Flame jet", SHEET_CHARACTERS, -1},
     {'v', "Icicle (falls)", SHEET_CHARACTERS, -1},
-    {'l', "Lever", SHEET_TILES, 64},
-    {'u', "Button", SHEET_TILES, 148},
+    {'l', "Lever (swaps switch blocks)", SHEET_TILES, 64},
+    {'u', "Button (swaps them for 5 s)", SHEET_TILES, 148},
+    {'[', "Red switch block (starts solid)", SHEET_CHARACTERS, -1},
+    {']', "Blue switch block (starts open)", SHEET_CHARACTERS, -1},
+    {'%', "Fake wall (walk through)", SHEET_CHARACTERS, -1},
+    {'E', "Secret exit", SHEET_CHARACTERS, -1},
+    {'K', "Boss: the Stone King", SHEET_CHARACTERS, -1},
     {'M', "Moving platform (sideways)", SHEET_TILES, 153},
     {'V', "Moving platform (up/down)", SHEET_TILES, 154},
     {'!', "Platform stop", SHEET_TILES, -1},
@@ -137,6 +142,9 @@ static void editor_text(const Editor *e, char *out, int size) {
   if (e->par > 0 && len >= 0 && len < size) {
     len += snprintf(out + len, (size_t)(size - len), "par: %d\n", e->par);
   }
+  if (e->secret[0] != '\0' && len >= 0 && len < size) {
+    len += snprintf(out + len, (size_t)(size - len), "secret: %s\n", e->secret);
+  }
   if (len >= 0 && len < size) {
     len += snprintf(out + len, (size_t)(size - len), "---\n");
   }
@@ -181,6 +189,7 @@ static void refresh_preview(Editor *e) {
   editor_text(e, text, sizeof(text));
   if (level_parse_draft(&e->preview_level, text, NULL)) {
     game_init(&e->preview, &e->preview_level);
+    e->preview.show_secrets = true;
   }
   e->preview_stale = false;
 }
@@ -193,6 +202,7 @@ static void load_level(Editor *e, const Level *level, const char *path) {
   snprintf(e->title, sizeof(e->title), "%s", level->title);
   e->theme = level->theme;
   e->par = level->par;
+  snprintf(e->secret, sizeof(e->secret), "%s", level->secret);
   e->width = level->width < EDITOR_MIN_WIDTH ? EDITOR_MIN_WIDTH : level->width;
   e->height =
       level->height < EDITOR_MIN_HEIGHT ? EDITOR_MIN_HEIGHT : level->height;
