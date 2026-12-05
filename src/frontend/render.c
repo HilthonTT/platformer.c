@@ -407,7 +407,7 @@ static const ThemeArt THEMES[THEME_COUNT] =
                         {"Sausage", 3, 1, {45, 46, 47}},
                         {"Swiss roll", 2, 2, {59, 60, 75, 76}},
                         {"Bun", 2, 1, {64, 65}},
-                        {"Cake slices", 4, 1, {66, 67, 70, 71}},
+                        {"Iced cake", 2, 1, {68, 69}},
                     },
                 .stamp_count = 16,
                 .specks = 5,
@@ -466,11 +466,13 @@ static const ThemeArt THEMES[THEME_COUNT] =
                         {"Door", 1, 2, {28, 44}},
                         {"Conveyor", 3, 2, {84, 85, 86, 100, 101, 102}},
                         {"Girder", 3, 1, {20, 21, 22}},
-                        {"Brace", 2, 2, {80, 81, 96, 97}},
-                        {"Strut", 1, 2, {82, 98}},
+                        /* Braces go in the corner under a beam, beside the
+                           column they lean on. */
+                        {"Brace, column left", 1, 1, {80}},
+                        {"Brace, column right", 1, 1, {96}},
                         {"Pulley", 1, 2, {83, 99}},
                         {"Roof", 2, 1, {66, 67}},
-                        {"Outflow", 2, 1, {78, 79}},
+                        {"Outflow", 1, 1, {78}},
                         {"Barrels", 2, 1, {9, 10}},
                         {"Tower", 1, 3, {38, 54, 70}},
                     },
@@ -773,9 +775,12 @@ void render_background(const Assets *assets, Theme theme, View view,
     shift += period;
   }
   int across = (int)(view.width / size) + columns + 2;
+  /* Rounded once, then whole tiles added: rounding each tile on its own can
+     leave a one-pixel gap between two of them. */
+  float start = floorf(-shift);
 
   for (int i = 0; i < across; i++) {
-    float x = floorf((float)i * size - shift);
+    float x = start + (float)i * size;
     int column = art->sky_column + i % columns;
 
     for (float y = horizon - size; y > -size; y -= size) {
@@ -825,8 +830,9 @@ void render_background(const Assets *assets, Theme theme, View view,
   if (near_shift < 0) {
     near_shift += near_period;
   }
+  float near_start = floorf(-near_shift);
   for (int i = 0; i < across; i++) {
-    float x = floorf((float)i * size - near_shift);
+    float x = near_start + (float)i * size;
     int column = art->sky_column + (i + 1) % columns;
     assets_draw(assets, SHEET_BACKGROUNDS, 8 + column, x, near, true,
                 art->hills_tint);

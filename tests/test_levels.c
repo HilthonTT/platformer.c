@@ -247,6 +247,21 @@ static void test_every_level_is_safe_at_the_start(void) {
   }
 }
 
+static bool is_stamp(char c) {
+  return isdigit((unsigned char)c) || strchr("ABCDEG", c) != NULL;
+}
+
+/* Whether something on the map or the back layer closes off a pipe end or
+   a waterfall's top at (x, y): ground, a block, back ground, a stamp (such
+   as an outflow) or the edge of the map. */
+static bool closes_off(int x, int y) {
+  if (x < 0 || x >= level.width || y < 0 || y >= level.height) {
+    return true;
+  }
+  char c = level_back_char(&level, x, y);
+  return tile_is_solid(level.tiles[y][x]) || c == '#' || is_stamp(c);
+}
+
 /* Scenery on the back layer stands on something: a solid or one-way tile,
    back ground, a crate, or the rest of its own trunk. Nothing floats. */
 static void test_no_scenery_floats(void) {
@@ -257,8 +272,7 @@ static void test_no_scenery_floats(void) {
         char c = level_back_char(&level, x, y);
         /* Leaves, branches, pipes, waterfalls and chains may hang; stamps
            are several tiles wide and checked when the levels are made. */
-        bool stamp = isdigit((unsigned char)c) || strchr("ABCDEG", c) != NULL;
-        if (c == 0 || strchr(" #@%-pZj", c) != NULL || stamp) {
+        if (c == 0 || strchr(" #@%-pZj", c) != NULL || is_stamp(c)) {
           continue;
         }
         char below = level_back_char(&level, x, y + 1);
@@ -269,6 +283,90 @@ static void test_no_scenery_floats(void) {
         if (!ok) {
           fprintf(stderr, "  level %d: '%c' floats at (%d, %d)\n", i + 1, c, x,
                   y);
+        }
+        EXPECT(ok);
+      }
+    }
+  }
+}
+
+/* A pipe ends in the ground, a wall, an outflow or past the edge of the
+   map, not in mid-air. */
+static void test_no_pipe_ends_in_the_air(void) {
+  for (int i = 0; i < levels_count(); i++) {
+    EXPECT(level_parse(&level, levels_get(i), NULL));
+    for (int y = 0; y < level.height; y++) {
+      for (int x = 0; x < level.width; x++) {
+        if (level_back_char(&level, x, y) != 'p') {
+          continue;
+        }
+        static const int DIRS[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        int joins = 0;
+        int dx = 0;
+        int dy = 0;
+        for (int d = 0; d < 4; d++) {
+          if (level_back_char(&level, x + DIRS[d][0], y + DIRS[d][1]) == 'p') {
+            joins++;
+            dx = DIRS[d][0];
+            dy = DIRS[d][1];
+          }
+        }
+        if (joins != 1) {
+          continue;
+        }
+        bool ok = closes_off(x - dx, y - dy);
+        if (!ok) {
+          fprintf(stderr, "  level %d: pipe ends in the air at (%d, %d)\n",
+                  i + 1, x, y);
+        }
+        EXPECT(ok);
+      }
+    }
+  }
+}
+
+/* A waterfall pours from something and lands in water or on ground. */
+static void test_waterfalls_have_a_source(void) {
+  for (int i = 0; i < levels_count(); i++) {
+    EXPECT(level_parse(&level, levels_get(i), NULL));
+    for (int y = 0; y < level.height; y++) {
+      for (int x = 0; x < level.width; x++) {
+        if (level_back_char(&level, x, y) != 'Z') {
+          continue;
+        }
+        bool top = level_back_char(&level, x, y - 1) != 'Z';
+        bool bottom = level_back_char(&level, x, y + 1) != 'Z';
+        bool ok = (!top || closes_off(x, y - 1)) &&
+                  (!bottom || closes_off(x, y + 1) ||
+                   level_tile(&level, x, y + 1) == TILE_WATER);
+        if (!ok) {
+          fprintf(stderr,
+                  "  level %d: waterfall hangs in the air at (%d, %d)\n", i + 1,
+                  x, y);
+        }
+        EXPECT(ok);
+      }
+    }
+  }
+}
+
+/* Small scenery is not put where the map or an object covers it. Trunks,
+   pipes, chains and the like may pass behind things; stamps are checked
+   when the levels are made. */
+static void test_no_scenery_is_covered(void) {
+  for (int i = 0; i < levels_count(); i++) {
+    EXPECT(level_parse(&level, levels_get(i), NULL));
+    for (int y = 0; y < level.height; y++) {
+      for (int x = 0; x < level.width; x++) {
+        char c = level_back_char(&level, x, y);
+        if (c == ' ' || strchr("#@%-IipZj", c) != NULL || is_stamp(c)) {
+          continue;
+        }
+        char over = level_cell_char(&level, x, y);
+        bool ok = over == ' ' || over == '.';
+        if (!ok) {
+          fprintf(stderr, "  level %d: '%c' is behind '%c' at (%d, %d)\n",
+                  i + 1, c, over, x, y);
         }
         EXPECT(ok);
       }
@@ -320,6 +418,9 @@ int main(void) {
   RUN_TEST(test_every_level_is_safe_at_the_start);
   RUN_TEST(test_every_pool_has_a_floor);
   RUN_TEST(test_no_scenery_floats);
+  RUN_TEST(test_no_scenery_is_covered);
+  RUN_TEST(test_no_pipe_ends_in_the_air);
+  RUN_TEST(test_waterfalls_have_a_source);
   RUN_TEST(test_level_keys_are_stable);
 
   return TEST_REPORT();

@@ -60,9 +60,25 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
   Tab switches layers, and each theme has its own props to place.
 - The HUD and the level-complete screen use pixel digits, and the heart
   just lost flickers at half.
+- `make level-tours` records a GIF of every built-in level, from start to
+  door, into `docs/levels/`. The README shows them under Levels.
 
 ### Fixed
 
+- Decoration in the built-in levels that looked wrong has been moved or
+  removed. Pulleys no longer stand on the ground. Pipes no longer stop in
+  mid-air, and every waterfall pours from something. Props are no longer
+  hidden behind platforms or "?" boxes, or squeezed under ceilings, and
+  thin columns of back ground no longer stick up on their own. New tests
+  check pipes, waterfalls and hidden props.
+- Factory props: a brace is now one corner piece (`0` leans on a column
+  to its left, `A` on one to its right), and the outflow (`D`) is one
+  tile. Levels you made that use `0`, `A` or `D` in the factory theme may
+  need those props placed again.
+- The candy theme's "Cake slices" prop (`G`) drew pieces of ground. It is
+  now an iced cake, two tiles wide.
+- The sky and the far hills no longer show a thin dark line at some
+  camera positions.
 - Stomping one enemy no longer counts another one under your feet in the
   same moment as a hit from the side.
 - Saved progress for the built-in levels no longer depends on their exact

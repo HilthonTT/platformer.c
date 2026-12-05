@@ -131,7 +131,7 @@ endif
 
 FORMAT_FILES := $(shell find $(SRC_DIR) $(TEST_DIR) tools -name '*.[ch]' 2>/dev/null)
 
-.PHONY: all run test web media social-preview site format format-check tidy install uninstall clean distclean help raylib
+.PHONY: all run test web media social-preview level-tours site format format-check tidy install uninstall clean distclean help raylib
 
 all: $(BIN)
 
@@ -236,6 +236,18 @@ social-preview: $(SOCIAL_OBJS) $(RAYLIB_DEP)
 		$(RAYLIB_LIBS) $(LDLIBS) -o $(SOCIAL_BIN)
 	./$(SOCIAL_BIN) docs/social_preview.png
 
+# Records a GIF of every built-in level into docs/levels, following a route
+# from the start to the door. Needs a display and raylib built by make.
+TOURS_BIN := $(BUILD_DIR)/level_tours$(EXE)
+
+level-tours: $(SOCIAL_OBJS) $(RAYLIB_DEP)
+	$(CC) $(filter-out -MMD -MP,$(CPPFLAGS)) -I$(FRONT_DIR) $(RAYLIB_CFLAGS) \
+		-isystem $(RAYLIB_DIR)/src/external \
+		$(CFLAGS) $(LDFLAGS) tools/level_tours.c $(SOCIAL_OBJS) \
+		$(RAYLIB_LIBS) $(LDLIBS) -o $(TOURS_BIN)
+	@mkdir -p docs/levels
+	./$(TOURS_BIN) docs/levels
+
 # Assembles the GitHub Pages site in build/site from site/, the sprite and UI
 # images it draws with, and the screenshots and GIFs in docs/. If make web
 # has been run, the game itself goes in play/.
@@ -288,7 +300,7 @@ distclean:
 	rm -rf build
 
 help:
-	@echo "Targets: all run test web media social-preview site raylib format format-check tidy install uninstall clean distclean help"
+	@echo "Targets: all run test web media social-preview level-tours site raylib format format-check tidy install uninstall clean distclean help"
 	@echo "Variables: BUILD=debug|release|sanitize CC=<compiler> WERROR=1 PREFIX=<path> CAPTURE=1"
 
 -include $(DEPS)

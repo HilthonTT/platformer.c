@@ -27,6 +27,43 @@ A 2D pixel-art platformer written in C11 with [raylib](https://www.raylib.com/).
 | -------------------------------- | ------------------------------------------ |
 | ![Settings](docs/settings.png)   | ![Level complete](docs/level_complete.png) |
 
+## Levels
+
+Each level from start to door, recorded with `make level-tours` (see [Screenshots and GIFs](#screenshots-and-gifs)). Spoilers: they show the way through.
+
+<details>
+<summary>Show all 13 levels</summary>
+
+| 1. First Steps (grassland) | 2. Dune Hop (desert) |
+| --- | --- |
+| ![First Steps](docs/levels/01-first-steps.gif) | ![Dune Hop](docs/levels/02-dune-hop.gif) |
+
+| 3. Frost Climb (snow) | 4. Pumpkin Patch (farm) |
+| --- | --- |
+| ![Frost Climb](docs/levels/03-frost-climb.gif) | ![Pumpkin Patch](docs/levels/04-pumpkin-patch.gif) |
+
+| 5. Sugar Rush (candy) | 6. Assembly Line (factory) |
+| --- | --- |
+| ![Sugar Rush](docs/levels/05-sugar-rush.gif) | ![Assembly Line](docs/levels/06-assembly-line.gif) |
+
+| 7. Old Keep (castle) | 8. Sky Garden (grassland) |
+| --- | --- |
+| ![Old Keep](docs/levels/07-old-keep.gif) | ![Sky Garden](docs/levels/08-sky-garden.gif) |
+
+| 9. Cactus Canyon (desert) | 10. Glacier Pass (snow) |
+| --- | --- |
+| ![Cactus Canyon](docs/levels/09-cactus-canyon.gif) | ![Glacier Pass](docs/levels/10-glacier-pass.gif) |
+
+| 11. Furnace Works (factory) | 12. Shadow Spire (castle) |
+| --- | --- |
+| ![Furnace Works](docs/levels/11-furnace-works.gif) | ![Shadow Spire](docs/levels/12-shadow-spire.gif) |
+
+| 13. Chimney Rise (factory) |  |
+| --- | --- |
+| ![Chimney Rise](docs/levels/13-chimney-rise.gif) |  |
+
+</details>
+
 ## Download
 
 [Play it in your browser](https://hilthontt.github.io/platformer.c/play/), nothing to install. Your settings, progress, ghosts and own levels are kept in the browser.
@@ -148,7 +185,15 @@ A second `---` line after the map starts an optional back layer, the same size a
 | `e` `v`   | snowman, bones          |                |                                       |
 | `1` to `9`, `0`, `A` to `E`, `G` | props of several tiles, each theme its own: the editor lists them by name | | |
 
-Scenery should stand on something: the map's ground, back ground or a crate, or hang from a pipe or a beam. The tests check that nothing floats.
+Scenery should make sense where it is. The tests check the first four rules:
+
+- Nothing floats. Scenery stands on the map's ground, on back ground or on a crate, or hangs from a pipe or a beam.
+- Pipes don't stop in the air. Each end runs into ground, a wall, a prop such as an outflow, or the edge of the map.
+- Waterfalls pour from something, such as a lip of back ground, and land in water or on ground.
+- Small scenery is not hidden behind the map. A cactus, sign or post placed behind a platform, crate, coin or "?" box can't be seen.
+- Nothing is squeezed under a ceiling. Leave room above a prop for its full height.
+- Hooks, chains and pulleys hang from a beam or a ceiling. They never stand on the ground.
+- Braces fill the corner between a column and the beam it holds up: `0` leans on a column to its left and `A` on one to its right.
 
 ## Project layout
 
@@ -160,7 +205,8 @@ src/main.c      window, main loop and command line
 levels/         the built-in levels, embedded into the program at build time
 assets/         sprite sheets, UI images and sounds, also embedded
 tests/          unit tests for everything under src/ except the frontend
-tools/          the capture tool and scripts that record docs/
+tools/          the capture tool and scripts that record docs/, and the
+                level tours recorder
 web/            the page and browser glue for the web build
 docs/           the screenshots and GIFs in this README
 ```
@@ -176,6 +222,8 @@ make media
 ```
 
 This builds a capture version of the game (`make CAPTURE=1`) and runs each script in [`tools/media/`](tools/media) through it. A script presses keys on given frames at a fixed 30 frames a second and saves screenshots and GIFs, so the recordings come out the same every time. It needs a display, and raylib built by `make` rather than a system copy, since it uses the GIF encoder in raylib's sources.
+
+`make level-tours` records a GIF of each built-in level into [`docs/levels/`](docs/levels). The camera follows the player along a route from the start to the door, which the tool works out from the map. Enemies, platforms and the camera run as in the game, but the player can't be hurt. Run it again after changing a level, then look over the GIF for scenery that looks wrong.
 
 `make social-preview` renders the repository's social preview image, `docs/social_preview.png`, from a scene in the first level.
 
