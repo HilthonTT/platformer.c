@@ -917,6 +917,17 @@ static Entity *find_entity(EntityType type) {
   return NULL;
 }
 
+/* Like find_entity, for a test that cannot go on without the entity. */
+static Entity *require_entity(EntityType type) {
+  Entity *e = find_entity(type);
+  if (e == NULL) {
+    fprintf(stderr, "%s:%d: no entity of type %d\n", __FILE__, __LINE__,
+            (int)type);
+    exit(EXIT_FAILURE);
+  }
+  return e;
+}
+
 static void test_lever_swaps_switch_blocks_for_good(void) {
   load("---\n"
        "P l  [ ]  D\n"
@@ -930,7 +941,7 @@ static void test_lever_swaps_switch_blocks_for_good(void) {
   EXPECT(saw(EVENT_SWAP));
   EXPECT_EQ(game_tile(&game, 5, 0), TILE_RED_OPEN);
   EXPECT_EQ(game_tile(&game, 7, 0), TILE_BLUE_SOLID);
-  EXPECT_EQ(find_entity(ENT_LEVER)->index, 1);
+  EXPECT_EQ(require_entity(ENT_LEVER)->index, 1);
   /* It lasts, and the blue block now stops the player. */
   run(RIGHT, 600);
   EXPECT(game.swapped);
@@ -977,8 +988,10 @@ static void test_a_block_closing_on_the_player_pushes_them_out(void) {
   EXPECT_EQ(game_tile(&game, 3, 1), TILE_BLUE_SOLID);
   run(NONE, 120);
   const Player *p = &game.player;
-  bool inside = p->x < 4 * TILE_SIZE && p->x + PLAYER_WIDTH > 3 * TILE_SIZE &&
-                p->y < 2 * TILE_SIZE && p->y + PLAYER_HEIGHT > TILE_SIZE;
+  bool inside = p->x < (float)(4 * TILE_SIZE) &&
+                p->x + (float)PLAYER_WIDTH > (float)(3 * TILE_SIZE) &&
+                p->y < (float)(2 * TILE_SIZE) &&
+                p->y + (float)PLAYER_HEIGHT > (float)TILE_SIZE;
   EXPECT(!inside);
   EXPECT(p->on_ground);
   EXPECT_EQ(p->hp, GAME_MAX_HP);
@@ -1041,8 +1054,7 @@ static void drop_on_boss(const Entity *boss) {
 
 static void test_boss_wakes_leaps_and_sends_shockwaves(void) {
   load(BOSS_ARENA);
-  Entity *boss = find_entity(ENT_BOSS);
-  EXPECT(boss != NULL);
+  Entity *boss = require_entity(ENT_BOSS);
   EXPECT_EQ(boss->hp, GAME_BOSS_HP);
   run(NONE, 30);
   /* Too far away to notice the player. */
@@ -1064,7 +1076,7 @@ static void test_boss_wakes_leaps_and_sends_shockwaves(void) {
 
 static void test_shockwave_hurts_unless_jumped(void) {
   load(BOSS_ARENA);
-  Entity *boss = find_entity(ENT_BOSS);
+  Entity *boss = require_entity(ENT_BOSS);
   game.player.x = 9 * TILE_SIZE;
   run(NONE, 2);
   EXPECT(run_until_boss(boss, 4, 900));
@@ -1079,7 +1091,7 @@ static void test_shockwave_hurts_unless_jumped(void) {
 
 static void test_boss_takes_stomps_only_while_dazed(void) {
   load(BOSS_ARENA);
-  Entity *boss = find_entity(ENT_BOSS);
+  Entity *boss = require_entity(ENT_BOSS);
   game.player.x = 7 * TILE_SIZE;
   run(NONE, 2);
   EXPECT(run_until_boss(boss, 2, 600));
@@ -1112,7 +1124,7 @@ static void test_boss_takes_stomps_only_while_dazed(void) {
 
 static void test_boss_starts_over_when_the_player_dies(void) {
   load(BOSS_ARENA);
-  Entity *boss = find_entity(ENT_BOSS);
+  Entity *boss = require_entity(ENT_BOSS);
   game.player.x = 7 * TILE_SIZE;
   run(NONE, 2);
   EXPECT(run_until_boss(boss, 4, 900));
