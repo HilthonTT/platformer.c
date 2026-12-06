@@ -7,8 +7,8 @@
    Each clip plays a small scene built for it here. Where the player is in
    a scene, they stand where they start and are hit as in the game: knocked
    back, flashing, then walking back to their place. They never lose the
-   last heart, so the enemy can be watched for the whole clip. Needs a display and raylib built by make, like
-   `make media`. */
+   last heart, so the enemy can be watched for the whole clip. Needs a display
+   and raylib built by make, like `make media`. */
 
 #include "assets.h"
 #include "game.h"

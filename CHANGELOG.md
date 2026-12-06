@@ -104,6 +104,10 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 
 ### Fixed
 
+- The level tours are now played, not drawn along a route: a bot presses
+  the buttons in the real game, so the player runs, jumps, wall jumps and
+  rides platforms as in play instead of floating or passing through walls,
+  and it only keeps runs where the player is never hurt.
 - Candy Vault could not be finished: the block tower before the exit was
   too tall to jump, and the hidden room in its base is a dead end. A
   spring in front of it now bounces you onto the top. The test that checks

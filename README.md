@@ -242,7 +242,7 @@ This builds a capture version of the game (`make CAPTURE=1`) and runs each scrip
 
 `make enemy-pages` writes the website's enemy pages into [`site/enemies/`](site/enemies): an index, and a page for each enemy with a clip of it drawn by the game, what it does and how to beat it. The text and the scenes are in [`tools/enemy_pages.c`](tools/enemy_pages.c); run it again after adding or changing an enemy.
 
-`make level-tours` records a GIF of each built-in level into [`docs/levels/`](docs/levels). The camera follows the player along a route from the start to the door, which the tool works out from the map. Enemies, platforms and the camera run as in the game, but the player can't be hurt. Run it again after changing a level, then look over the GIF for scenery that looks wrong.
+`make level-tours` records a GIF of each built-in level into [`docs/levels/`](docs/levels). A bot ([`tools/autoplay.c`](tools/autoplay.c)) plays each level by pressing buttons in the real game, so physics, enemies and the camera all behave as in play, and it only keeps runs where the player is never hurt. A map of the level guides it from hop to hop, keeping track of the switch blocks and the key; it climbs shafts with wall jumps, fetches the key and fights the boss, and backs up to try another way when stuck. The tool says if it finds no way through. Run it again after changing a level, then look over the GIF for scenery that looks wrong.
 
 `make social-preview` renders the repository's social preview image, `docs/social_preview.png`, from a scene in the first level.
 

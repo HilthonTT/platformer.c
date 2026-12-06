@@ -236,14 +236,17 @@ social-preview: $(SOCIAL_OBJS) $(RAYLIB_DEP)
 		$(RAYLIB_LIBS) $(LDLIBS) -o $(SOCIAL_BIN)
 	./$(SOCIAL_BIN) docs/social_preview.png
 
-# Records a GIF of every built-in level into docs/levels, following a route
-# from the start to the door. Needs a display and raylib built by make.
+# Records a GIF of every built-in level into docs/levels: a bot plays each
+# one from the start to the door without being hurt. Needs a display and
+# raylib built by make. Built optimised even in debug, as the bot searches
+# a lot of play.
 TOURS_BIN := $(BUILD_DIR)/level_tours$(EXE)
 
 level-tours: $(SOCIAL_OBJS) $(RAYLIB_DEP)
 	$(CC) $(filter-out -MMD -MP,$(CPPFLAGS)) -I$(FRONT_DIR) $(RAYLIB_CFLAGS) \
 		-isystem $(RAYLIB_DIR)/src/external \
-		$(CFLAGS) $(LDFLAGS) tools/level_tours.c $(SOCIAL_OBJS) \
+		$(CFLAGS) -O2 $(LDFLAGS) tools/level_tours.c tools/autoplay.c \
+		$(SOCIAL_OBJS) \
 		$(RAYLIB_LIBS) $(LDLIBS) -o $(TOURS_BIN)
 	@mkdir -p docs/levels
 	./$(TOURS_BIN) docs/levels
