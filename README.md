@@ -240,6 +240,8 @@ make media
 
 This builds a capture version of the game (`make CAPTURE=1`) and runs each script in [`tools/media/`](tools/media) through it. A script presses keys on given frames at a fixed 30 frames a second and saves screenshots and GIFs, so the recordings come out the same every time. It needs a display, and raylib built by `make` rather than a system copy, since it uses the GIF encoder in raylib's sources.
 
+`make enemy-pages` writes the website's enemy pages into [`site/enemies/`](site/enemies): an index, and a page for each enemy with a clip of it drawn by the game, what it does and how to beat it. The text and the scenes are in [`tools/enemy_pages.c`](tools/enemy_pages.c); run it again after adding or changing an enemy.
+
 `make level-tours` records a GIF of each built-in level into [`docs/levels/`](docs/levels). The camera follows the player along a route from the start to the door, which the tool works out from the map. Enemies, platforms and the camera run as in the game, but the player can't be hurt. Run it again after changing a level, then look over the GIF for scenery that looks wrong.
 
 `make social-preview` renders the repository's social preview image, `docs/social_preview.png`, from a scene in the first level.

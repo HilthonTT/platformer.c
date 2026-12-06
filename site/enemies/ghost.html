@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ghost: Platformer enemies</title>
+    <meta name="description" content="Drifts after you through walls, but only while you look away." />
+    <meta name="theme-color" content="#b3c5c9" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen&amp;display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="enemies.css" />
+  </head>
+  <body>
+    <nav class="wrap crumbs"><a href="../">PLATFORMER</a> / <a href="./">ENEMIES</a></nav>
+    <main class="wrap">
+      <h1>Ghost</h1>
+      <p class="summary">Drifts after you through walls, but only while you look away.</p>
+      <div class="enemy">
+        <div class="panel clip">
+          <img class="pixel" src="ghost.gif" alt="Ghost in action." />
+        </div>
+        <dl class="panel facts">
+          <dt>Map character</dt><dd><code>G</code></dd>
+          <dt>Can you stomp it?</dt><dd><span class="emote" role="img" aria-label="yes" style="--x: 6; --y: 2"></span> Yes</dd>
+          <dt>Look out for</dt><dd><span class="emote" role="img" aria-label="its emote" style="--x: 3; --y: 0"></span> while you look at it</dd>
+          <dt>Found in</dt><dd>Old Keep, Shadow Spire</dd>
+        </dl>
+      </div>
+      <section class="panel text">
+        <h2>WHAT IT DOES</h2>
+        <p>A ghost floats after you through walls and floors once you are within nine tiles. It is shy: while you face it, it stops and hides its face behind its hands.</p>
+        <h2>HOW TO BEAT IT</h2>
+        <p>Keep facing it while you back away, or turn round and stomp it from above.</p>
+      </section>
+      <nav class="pager">
+        <a class="btn dark" href="turret.html">&larr; Turret</a>
+        <a class="btn dark" href="pumpkin.html">Pumpkin &rarr;</a>
+      </nav>
+    </main>
+    <footer class="wrap">
+      Sprites and emotes from
+      <a href="https://kenney.nl/assets/pixel-platformer">Kenney's Pixel Platformer</a>
+      and <a href="https://kenney.nl/assets/emotes-pack">Emotes Pack</a> (CC0).
+      This page was written by <code>make enemy-pages</code>.
+    </footer>
+  </body>
+</html>

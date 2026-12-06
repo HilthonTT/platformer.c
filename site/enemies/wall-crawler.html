@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wall crawler: Platformer enemies</title>
+    <meta name="description" content="Creeps around floors, walls and ceilings alike." />
+    <meta name="theme-color" content="#b3c5c9" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen&amp;display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="enemies.css" />
+  </head>
+  <body>
+    <nav class="wrap crumbs"><a href="../">PLATFORMER</a> / <a href="./">ENEMIES</a></nav>
+    <main class="wrap">
+      <h1>Wall crawler</h1>
+      <p class="summary">Creeps around floors, walls and ceilings alike.</p>
+      <div class="enemy">
+        <div class="panel clip">
+          <img class="pixel" src="wall-crawler.gif" alt="Wall crawler in action." />
+        </div>
+        <dl class="panel facts">
+          <dt>Map character</dt><dd><code>a</code></dd>
+          <dt>Can you stomp it?</dt><dd><span class="emote" role="img" aria-label="no" style="--x: 5; --y: 2"></span> No</dd>
+          <dt>Found in</dt><dd>Assembly Line</dd>
+        </dl>
+      </div>
+      <section class="panel text">
+        <h2>WHAT IT DOES</h2>
+        <p>A wall crawler clings to whatever it touches and creeps along it, round every corner: over a floor, down a wall, along a ceiling. If its surface goes away, it falls until it lands on another. A switch block closing on it crushes it.</p>
+        <h2>HOW TO BEAT IT</h2>
+        <p>Its spines mean it cannot be stomped. Watch which way it goes round a block and slip by on the other side.</p>
+      </section>
+      <nav class="pager">
+        <a class="btn dark" href="fish.html">&larr; Fish</a>
+        <a class="btn dark" href="snowball.html">Snowball &rarr;</a>
+      </nav>
+    </main>
+    <footer class="wrap">
+      Sprites and emotes from
+      <a href="https://kenney.nl/assets/pixel-platformer">Kenney's Pixel Platformer</a>
+      and <a href="https://kenney.nl/assets/emotes-pack">Emotes Pack</a> (CC0).
+      This page was written by <code>make enemy-pages</code>.
+    </footer>
+  </body>
+</html>

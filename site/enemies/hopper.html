@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hopper: Platformer enemies</title>
+    <meta name="description" content="Hops along a tile and a half at a time." />
+    <meta name="theme-color" content="#b3c5c9" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen&amp;display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="enemies.css" />
+  </head>
+  <body>
+    <nav class="wrap crumbs"><a href="../">PLATFORMER</a> / <a href="./">ENEMIES</a></nav>
+    <main class="wrap">
+      <h1>Hopper</h1>
+      <p class="summary">Hops along a tile and a half at a time.</p>
+      <div class="enemy">
+        <div class="panel clip">
+          <img class="pixel" src="hopper.gif" alt="Hopper in action." />
+        </div>
+        <dl class="panel facts">
+          <dt>Map character</dt><dd><code>h</code></dd>
+          <dt>Can you stomp it?</dt><dd><span class="emote" role="img" aria-label="yes" style="--x: 6; --y: 2"></span> Yes</dd>
+          <dt>Found in</dt><dd>Dune Hop, Frost Climb, Sugar Rush, Old Keep, Sky Garden, Cactus Canyon, Glacier Pass, Furnace Works, Shadow Spire, Switchback, Candy Vault</dd>
+        </dl>
+      </div>
+      <section class="panel text">
+        <h2>WHAT IT DOES</h2>
+        <p>A hopper rests for a moment, crouches, and hops about a tile and a half. It turns before a hop would land it off a ledge or into a wall.</p>
+        <h2>HOW TO BEAT IT</h2>
+        <p>Stomp it while it rests on the ground, or jump over it in the middle of a hop.</p>
+      </section>
+      <nav class="pager">
+        <a class="btn dark" href="red-walker.html">&larr; Red walker</a>
+        <a class="btn dark" href="bat.html">Bat &rarr;</a>
+      </nav>
+    </main>
+    <footer class="wrap">
+      Sprites and emotes from
+      <a href="https://kenney.nl/assets/pixel-platformer">Kenney's Pixel Platformer</a>
+      and <a href="https://kenney.nl/assets/emotes-pack">Emotes Pack</a> (CC0).
+      This page was written by <code>make enemy-pages</code>.
+    </footer>
+  </body>
+</html>

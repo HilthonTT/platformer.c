@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The Stone King: Platformer enemies</title>
+    <meta name="description" content="The boss who guards King's Hall." />
+    <meta name="theme-color" content="#b3c5c9" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen&amp;display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="enemies.css" />
+  </head>
+  <body>
+    <nav class="wrap crumbs"><a href="../">PLATFORMER</a> / <a href="./">ENEMIES</a></nav>
+    <main class="wrap">
+      <h1>The Stone King</h1>
+      <p class="summary">The boss who guards King's Hall.</p>
+      <div class="enemy">
+        <div class="panel clip">
+          <img class="pixel" src="stone-king.gif" alt="The Stone King in action." />
+        </div>
+        <dl class="panel facts">
+          <dt>Map character</dt><dd><code>K</code></dd>
+          <dt>Can you stomp it?</dt><dd><span class="emote" role="img" aria-label="yes" style="--x: 6; --y: 2"></span> Only while it is dazed</dd>
+          <dt>Look out for</dt><dd><span class="emote" role="img" aria-label="its emote" style="--x: 4; --y: 2"></span> while it is dazed</dd>
+          <dt>Found in</dt><dd>King's Hall</dd>
+        </dl>
+      </div>
+      <section class="panel text">
+        <h2>WHAT IT DOES</h2>
+        <p>The Stone King wakes when you come near, roars, and leaps at you. Every landing sends a shockwave along the floor both ways. After its last leap it is dazed for a moment.</p><p>It takes three stomps, and after each one it leaps more often and its shockwaves run faster. Beaten, it drops the key to the way on. If you die, the fight starts over.</p>
+        <h2>HOW TO BEAT IT</h2>
+        <p>Jump the shockwaves, run under its leaps, and stomp it only while it is dazed. Landing on it at any other time just bounces you off.</p>
+      </section>
+      <nav class="pager">
+        <a class="btn dark" href="icicle.html">&larr; Icicle</a>
+        <a class="btn dark" href="diver-bird.html">Diver bird &rarr;</a>
+      </nav>
+    </main>
+    <footer class="wrap">
+      Sprites and emotes from
+      <a href="https://kenney.nl/assets/pixel-platformer">Kenney's Pixel Platformer</a>
+      and <a href="https://kenney.nl/assets/emotes-pack">Emotes Pack</a> (CC0).
+      This page was written by <code>make enemy-pages</code>.
+    </footer>
+  </body>
+</html>

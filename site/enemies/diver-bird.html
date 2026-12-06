@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Diver bird: Platformer enemies</title>
+    <meta name="description" content="Hovers high up, then swoops at you." />
+    <meta name="theme-color" content="#b3c5c9" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen&amp;display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="enemies.css" />
+  </head>
+  <body>
+    <nav class="wrap crumbs"><a href="../">PLATFORMER</a> / <a href="./">ENEMIES</a></nav>
+    <main class="wrap">
+      <h1>Diver bird</h1>
+      <p class="summary">Hovers high up, then swoops at you.</p>
+      <div class="enemy">
+        <div class="panel clip">
+          <img class="pixel" src="diver-bird.gif" alt="Diver bird in action." />
+        </div>
+        <dl class="panel facts">
+          <dt>Map character</dt><dd><code>d</code></dd>
+          <dt>Can you stomp it?</dt><dd><span class="emote" role="img" aria-label="yes" style="--x: 6; --y: 2"></span> Yes</dd>
+          <dt>Look out for</dt><dd><span class="emote" role="img" aria-label="its emote" style="--x: 8; --y: 0"></span> just before it swoops</dd>
+          <dt>Found in</dt><dd>Sky Garden</dd>
+        </dl>
+      </div>
+      <section class="panel text">
+        <h2>WHAT IT DOES</h2>
+        <p>A diver bird hovers in place. When you are below it, within five tiles to either side and in its sight, it cries out for half a second, then swoops in a straight line at where you stood. It flies back home and rests a moment before it can swoop again.</p>
+        <h2>HOW TO BEAT IT</h2>
+        <p>Its cry is your cue: step aside and let it miss, then stomp it as it flies home.</p>
+      </section>
+      <nav class="pager">
+        <a class="btn dark" href="stone-king.html">&larr; The Stone King</a>
+        <a class="btn dark" href="fish.html">Fish &rarr;</a>
+      </nav>
+    </main>
+    <footer class="wrap">
+      Sprites and emotes from
+      <a href="https://kenney.nl/assets/pixel-platformer">Kenney's Pixel Platformer</a>
+      and <a href="https://kenney.nl/assets/emotes-pack">Emotes Pack</a> (CC0).
+      This page was written by <code>make enemy-pages</code>.
+    </footer>
+  </body>
+</html>

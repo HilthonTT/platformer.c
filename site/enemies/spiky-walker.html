@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spiky walker: Platformer enemies</title>
+    <meta name="description" content="A slower walker wearing a coat of spikes." />
+    <meta name="theme-color" content="#b3c5c9" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen&amp;display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="enemies.css" />
+  </head>
+  <body>
+    <nav class="wrap crumbs"><a href="../">PLATFORMER</a> / <a href="./">ENEMIES</a></nav>
+    <main class="wrap">
+      <h1>Spiky walker</h1>
+      <p class="summary">A slower walker wearing a coat of spikes.</p>
+      <div class="enemy">
+        <div class="panel clip">
+          <img class="pixel" src="spiky-walker.gif" alt="Spiky walker in action." />
+        </div>
+        <dl class="panel facts">
+          <dt>Map character</dt><dd><code>x</code></dd>
+          <dt>Can you stomp it?</dt><dd><span class="emote" role="img" aria-label="no" style="--x: 5; --y: 2"></span> No</dd>
+          <dt>Found in</dt><dd>Dune Hop, Pumpkin Patch, Sugar Rush, Assembly Line, Old Keep, Sky Garden, Cactus Canyon, Glacier Pass, Furnace Works, Shadow Spire, Chimney Rise</dd>
+        </dl>
+      </div>
+      <section class="panel text">
+        <h2>WHAT IT DOES</h2>
+        <p>It walks like a walker, turning at walls and ledges, but slower, and its back is covered in spikes.</p>
+        <h2>HOW TO BEAT IT</h2>
+        <p>Don't land on it: jump clean over it, or wait for it to turn around.</p>
+      </section>
+      <nav class="pager">
+        <a class="btn dark" href="walker.html">&larr; Walker</a>
+        <a class="btn dark" href="big-walker.html">Big walker &rarr;</a>
+      </nav>
+    </main>
+    <footer class="wrap">
+      Sprites and emotes from
+      <a href="https://kenney.nl/assets/pixel-platformer">Kenney's Pixel Platformer</a>
+      and <a href="https://kenney.nl/assets/emotes-pack">Emotes Pack</a> (CC0).
+      This page was written by <code>make enemy-pages</code>.
+    </footer>
+  </body>
+</html>

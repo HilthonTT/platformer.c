@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mimic: Platformer enemies</title>
+    <meta name="description" content="Looks just like a coin box, until it bites." />
+    <meta name="theme-color" content="#b3c5c9" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen&amp;display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="enemies.css" />
+  </head>
+  <body>
+    <nav class="wrap crumbs"><a href="../">PLATFORMER</a> / <a href="./">ENEMIES</a></nav>
+    <main class="wrap">
+      <h1>Mimic</h1>
+      <p class="summary">Looks just like a coin box, until it bites.</p>
+      <div class="enemy">
+        <div class="panel clip">
+          <img class="pixel" src="mimic.gif" alt="Mimic in action." />
+        </div>
+        <dl class="panel facts">
+          <dt>Map character</dt><dd><code>Q</code></dd>
+          <dt>Can you stomp it?</dt><dd><span class="emote" role="img" aria-label="yes" style="--x: 6; --y: 2"></span> Yes</dd>
+          <dt>Look out for</dt><dd><span class="emote" role="img" aria-label="its emote" style="--x: 8; --y: 2"></span> once it is awake</dd>
+          <dt>Found in</dt><dd>Sugar Rush</dd>
+        </dl>
+      </div>
+      <section class="panel text">
+        <h2>WHAT IT DOES</h2>
+        <p>A mimic hangs in the air like a coin box, but now and then it twitches and shows a glimpse of teeth. Bump it from below or the side and it bites, then drops to the ground and hops after you, waiting at ledges rather than jumping off.</p>
+        <h2>HOW TO BEAT IT</h2>
+        <p>Stomp it, awake or hiding, for points and the coin it was keeping. If a coin box twitches, land on it before you hit it from below.</p>
+      </section>
+      <nav class="pager">
+        <a class="btn dark" href="snowball.html">&larr; Snowball</a>
+        <a class="btn dark" href="walker.html">Walker &rarr;</a>
+      </nav>
+    </main>
+    <footer class="wrap">
+      Sprites and emotes from
+      <a href="https://kenney.nl/assets/pixel-platformer">Kenney's Pixel Platformer</a>
+      and <a href="https://kenney.nl/assets/emotes-pack">Emotes Pack</a> (CC0).
+      This page was written by <code>make enemy-pages</code>.
+    </footer>
+  </body>
+</html>

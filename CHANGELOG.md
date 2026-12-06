@@ -19,6 +19,9 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
   you, charge, sleep, are dazed or laugh at you, and the player reacts to
   gems, keys, hearts, secrets, hits and big stomp combos, grows bored when
   left standing and then dozes off.
+- Enemy pages on the website: an index of every enemy and a page for each,
+  with a clip of it drawn by the game, what it does and how to beat it.
+  `make enemy-pages` writes them.
 
 - Switch blocks: red blocks (`[`) start solid and blue blocks (`]`) start
   open. A lever swaps them for good each time you touch it, and a button

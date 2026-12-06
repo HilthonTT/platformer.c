@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Red walker: Platformer enemies</title>
+    <meta name="description" content="A walker that charges when it sees you." />
+    <meta name="theme-color" content="#b3c5c9" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen&amp;display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="enemies.css" />
+  </head>
+  <body>
+    <nav class="wrap crumbs"><a href="../">PLATFORMER</a> / <a href="./">ENEMIES</a></nav>
+    <main class="wrap">
+      <h1>Red walker</h1>
+      <p class="summary">A walker that charges when it sees you.</p>
+      <div class="enemy">
+        <div class="panel clip">
+          <img class="pixel" src="red-walker.gif" alt="Red walker in action." />
+        </div>
+        <dl class="panel facts">
+          <dt>Map character</dt><dd><code>R</code></dd>
+          <dt>Can you stomp it?</dt><dd><span class="emote" role="img" aria-label="yes" style="--x: 6; --y: 2"></span> Yes</dd>
+          <dt>Look out for</dt><dd><span class="emote" role="img" aria-label="its emote" style="--x: 2; --y: 2"></span> while it charges</dd>
+          <dt>Found in</dt><dd>Dune Hop, Sugar Rush, Cactus Canyon</dd>
+        </dl>
+      </div>
+      <section class="panel text">
+        <h2>WHAT IT DOES</h2>
+        <p>It walks like a walker until you stand on its row within seven tiles with nothing in the way. Then it charges at you at well over twice the speed. At the edge of a ledge it stops and glares rather than running off.</p>
+        <h2>HOW TO BEAT IT</h2>
+        <p>Jump over the charge and stomp it as it passes, or lure it to a ledge where it has to stop.</p>
+      </section>
+      <nav class="pager">
+        <a class="btn dark" href="big-walker.html">&larr; Big walker</a>
+        <a class="btn dark" href="hopper.html">Hopper &rarr;</a>
+      </nav>
+    </main>
+    <footer class="wrap">
+      Sprites and emotes from
+      <a href="https://kenney.nl/assets/pixel-platformer">Kenney's Pixel Platformer</a>
+      and <a href="https://kenney.nl/assets/emotes-pack">Emotes Pack</a> (CC0).
+      This page was written by <code>make enemy-pages</code>.
+    </footer>
+  </body>
+</html>

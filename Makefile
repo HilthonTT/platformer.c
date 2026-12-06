@@ -131,7 +131,7 @@ endif
 
 FORMAT_FILES := $(shell find $(SRC_DIR) $(TEST_DIR) tools -name '*.[ch]' 2>/dev/null)
 
-.PHONY: all run test web media social-preview level-tours site format format-check tidy install uninstall clean distclean help raylib
+.PHONY: all run test web media social-preview level-tours enemy-pages site format format-check tidy install uninstall clean distclean help raylib
 
 all: $(BIN)
 
@@ -247,6 +247,18 @@ level-tours: $(SOCIAL_OBJS) $(RAYLIB_DEP)
 		$(RAYLIB_LIBS) $(LDLIBS) -o $(TOURS_BIN)
 	@mkdir -p docs/levels
 	./$(TOURS_BIN) docs/levels
+
+# Writes the website's enemy pages into site/enemies/, with a clip of each
+# enemy drawn by the game. Needs a display and raylib built by make.
+ENEMY_PAGES_BIN := $(BUILD_DIR)/enemy_pages$(EXE)
+
+enemy-pages: $(SOCIAL_OBJS) $(RAYLIB_DEP)
+	$(CC) $(filter-out -MMD -MP,$(CPPFLAGS)) -I$(FRONT_DIR) $(RAYLIB_CFLAGS) \
+		-isystem $(RAYLIB_DIR)/src/external \
+		$(CFLAGS) $(LDFLAGS) tools/enemy_pages.c $(SOCIAL_OBJS) \
+		$(RAYLIB_LIBS) $(LDLIBS) -o $(ENEMY_PAGES_BIN)
+	@mkdir -p site/enemies
+	./$(ENEMY_PAGES_BIN) site/enemies
 
 # Assembles the GitHub Pages site in build/site from site/, the sprite and UI
 # images it draws with, and the screenshots and GIFs in docs/. If make web

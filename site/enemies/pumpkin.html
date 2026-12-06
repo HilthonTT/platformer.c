@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pumpkin: Platformer enemies</title>
+    <meta name="description" content="Sleeps until you come near, then rolls at you." />
+    <meta name="theme-color" content="#b3c5c9" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen&amp;display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="enemies.css" />
+  </head>
+  <body>
+    <nav class="wrap crumbs"><a href="../">PLATFORMER</a> / <a href="./">ENEMIES</a></nav>
+    <main class="wrap">
+      <h1>Pumpkin</h1>
+      <p class="summary">Sleeps until you come near, then rolls at you.</p>
+      <div class="enemy">
+        <div class="panel clip">
+          <img class="pixel" src="pumpkin.gif" alt="Pumpkin in action." />
+        </div>
+        <dl class="panel facts">
+          <dt>Map character</dt><dd><code>J</code></dd>
+          <dt>Can you stomp it?</dt><dd><span class="emote" role="img" aria-label="yes" style="--x: 6; --y: 2"></span> Yes</dd>
+          <dt>Look out for</dt><dd><span class="emote" role="img" aria-label="its emote" style="--x: 0; --y: 1"></span> while it sleeps</dd>
+          <dt>Found in</dt><dd>Pumpkin Patch</dd>
+        </dl>
+      </div>
+      <section class="panel text">
+        <h2>WHAT IT DOES</h2>
+        <p>A pumpkin sits still, asleep, until you come within six tiles at about its height. Then it lights up, cackles, and rolls at you. It rolls off ledges too, and turns only at walls.</p>
+        <h2>HOW TO BEAT IT</h2>
+        <p>Wake it from a safe spot, then jump it as it rolls past, or stomp it.</p>
+      </section>
+      <nav class="pager">
+        <a class="btn dark" href="ghost.html">&larr; Ghost</a>
+        <a class="btn dark" href="flame-jet.html">Flame jet &rarr;</a>
+      </nav>
+    </main>
+    <footer class="wrap">
+      Sprites and emotes from
+      <a href="https://kenney.nl/assets/pixel-platformer">Kenney's Pixel Platformer</a>
+      and <a href="https://kenney.nl/assets/emotes-pack">Emotes Pack</a> (CC0).
+      This page was written by <code>make enemy-pages</code>.
+    </footer>
+  </body>
+</html>

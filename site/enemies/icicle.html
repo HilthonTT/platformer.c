@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Icicle: Platformer enemies</title>
+    <meta name="description" content="Falls from the ceiling when you pass below." />
+    <meta name="theme-color" content="#b3c5c9" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen&amp;display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="enemies.css" />
+  </head>
+  <body>
+    <nav class="wrap crumbs"><a href="../">PLATFORMER</a> / <a href="./">ENEMIES</a></nav>
+    <main class="wrap">
+      <h1>Icicle</h1>
+      <p class="summary">Falls from the ceiling when you pass below.</p>
+      <div class="enemy">
+        <div class="panel clip">
+          <img class="pixel" src="icicle.gif" alt="Icicle in action." />
+        </div>
+        <dl class="panel facts">
+          <dt>Map character</dt><dd><code>v</code></dd>
+          <dt>Can you stomp it?</dt><dd><span class="emote" role="img" aria-label="no" style="--x: 5; --y: 2"></span> No</dd>
+          <dt>Found in</dt><dd>Frost Climb, Glacier Pass</dd>
+        </dl>
+      </div>
+      <section class="panel text">
+        <h2>WHAT IT DOES</h2>
+        <p>An icicle hangs from the ceiling. When you pass under it, it shakes for a moment, falls and shatters, then grows back a few seconds later.</p>
+        <h2>HOW TO BEAT IT</h2>
+        <p>Keep moving. It falls where you were, not where you are going.</p>
+      </section>
+      <nav class="pager">
+        <a class="btn dark" href="flame-jet.html">&larr; Flame jet</a>
+        <a class="btn dark" href="stone-king.html">The Stone King &rarr;</a>
+      </nav>
+    </main>
+    <footer class="wrap">
+      Sprites and emotes from
+      <a href="https://kenney.nl/assets/pixel-platformer">Kenney's Pixel Platformer</a>
+      and <a href="https://kenney.nl/assets/emotes-pack">Emotes Pack</a> (CC0).
+      This page was written by <code>make enemy-pages</code>.
+    </footer>
+  </body>
+</html>

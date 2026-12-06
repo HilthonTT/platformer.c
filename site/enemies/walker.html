@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Walker: Platformer enemies</title>
+    <meta name="description" content="The first enemy you meet: it walks, and you stomp it." />
+    <meta name="theme-color" content="#b3c5c9" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen&amp;display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="enemies.css" />
+  </head>
+  <body>
+    <nav class="wrap crumbs"><a href="../">PLATFORMER</a> / <a href="./">ENEMIES</a></nav>
+    <main class="wrap">
+      <h1>Walker</h1>
+      <p class="summary">The first enemy you meet: it walks, and you stomp it.</p>
+      <div class="enemy">
+        <div class="panel clip">
+          <img class="pixel" src="walker.gif" alt="Walker in action." />
+        </div>
+        <dl class="panel facts">
+          <dt>Map character</dt><dd><code>w</code></dd>
+          <dt>Can you stomp it?</dt><dd><span class="emote" role="img" aria-label="yes" style="--x: 6; --y: 2"></span> Yes</dd>
+          <dt>Found in</dt><dd>First Steps, Frost Climb, Pumpkin Patch, Sugar Rush, Assembly Line, Old Keep, Sky Garden, Glacier Pass, Furnace Works, Shadow Spire, Chimney Rise, Switchback</dd>
+        </dl>
+      </div>
+      <section class="panel text">
+        <h2>WHAT IT DOES</h2>
+        <p>A walker strolls back and forth along the ground. It turns around at walls, at the edge of a ledge and before spikes, so it never leaves the stretch of floor it starts on.</p>
+        <h2>HOW TO BEAT IT</h2>
+        <p>Jump on it. Hold jump as you land to bounce higher off it, and stomp more enemies before you touch the ground to double the points each time.</p>
+      </section>
+      <nav class="pager">
+        <a class="btn dark" href="mimic.html">&larr; Mimic</a>
+        <a class="btn dark" href="spiky-walker.html">Spiky walker &rarr;</a>
+      </nav>
+    </main>
+    <footer class="wrap">
+      Sprites and emotes from
+      <a href="https://kenney.nl/assets/pixel-platformer">Kenney's Pixel Platformer</a>
+      and <a href="https://kenney.nl/assets/emotes-pack">Emotes Pack</a> (CC0).
+      This page was written by <code>make enemy-pages</code>.
+    </footer>
+  </body>
+</html>
