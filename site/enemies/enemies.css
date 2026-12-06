@@ -150,7 +150,7 @@ h2:not(:first-child) {
   width: 48px;
   height: 48px;
   vertical-align: middle;
-  margin: -8px 4px -6px 0;
+  margin: 2px 6px 2px 0;
   background: url(../assets/sprites/emotes.png) no-repeat;
   background-size: 480px 144px;
   background-position: calc(var(--x) * -48px) calc(var(--y) * -48px);
@@ -225,8 +225,10 @@ h2:not(:first-child) {
   margin: 28px 0 40px;
 }
 
-footer {
-  padding: 24px 16px 48px;
+/* As on the main page; footer.wrap, to beat .wrap's padding. */
+footer.wrap {
+  padding-block: 40px 56px;
+  text-align: center;
   font-size: 14px;
-  opacity: 0.85;
+  color: rgba(255, 255, 255, 0.75);
 }
