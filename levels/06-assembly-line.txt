@@ -8,7 +8,7 @@ par: 30
                                                                  $    B                            .
                                               !     k   x   o o o     B                            .
                                                  ##################   B                            .
-                                                                      B                            .
+                                                       a              B                            .
                                     g                    C            B                            .
             g                                                         B       g                    .
                                                                       B             gC             .

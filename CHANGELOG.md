@@ -12,8 +12,9 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
   then. Wall crawlers (`a`) creep round floors, walls and ceilings and
   cannot be stomped. Snowballs (`s`) grow and speed up as they roll; a big
   one shrinks back when stomped. Mimics (`Q`) pose as coin boxes, bite when
-  bumped and hop after you; stomping one lets out its coin.
-  The editor has them all.
+  bumped and hop after you; stomping one lets out its coin. Sugar Rush,
+  Assembly Line, Sky Garden and Glacier Pass each have some, and the editor
+  has them all.
 
 - Switch blocks: red blocks (`[`) start solid and blue blocks (`]`) start
   open. A lever swaps them for good each time you touch it, and a button
