@@ -88,6 +88,11 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 
 ### Fixed
 
+- Candy Vault could not be finished: the block tower before the exit was
+  too tall to jump, and the hidden room in its base is a dead end. A
+  spring in front of it now bounces you onto the top. The test that checks
+  every level can be finished no longer lets the player pass through
+  walls, which is why it missed this.
 - Decoration in the built-in levels that looked wrong has been moved or
   removed. Pulleys no longer stand on the ground. Pipes no longer stop in
   mid-air, and every waterfall pours from something. Props are no longer

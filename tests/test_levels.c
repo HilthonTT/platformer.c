@@ -128,15 +128,50 @@ static void find_standing_cells(void) {
   mark_platform_paths();
 }
 
+/* Whether no wall stands in column x from row top down to row bottom. */
+static bool column_clear(int x, int top, int bottom) {
+  for (int y = top; y <= bottom; y++) {
+    if (blocked(x, y)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* Whether no wall stands in row y between columns a and b. */
+static bool row_clear(int y, int a, int b) {
+  for (int x = a < b ? a : b; x <= (a < b ? b : a); x++) {
+    if (blocked(x, y)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* Whether a jump or fall from (sx, sy) to (tx, ty) gets past the walls in
+   between: the player rises in its own column to some row no higher than
+   the jump allows, crosses along that row, and drops into the target. */
+static bool path_clear(int sx, int sy, int tx, int ty, int max_rise) {
+  int low = sy < ty ? sy : ty;
+  for (int r = low; r >= sy - max_rise; r--) {
+    if (column_clear(sx, r, sy) && row_clear(r, sx, tx) &&
+        column_clear(tx, r, ty)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 static bool can_move(int sx, int sy, int tx, int ty) {
   int dx = abs(tx - sx);
   int rise = sy - ty;
+  int max_rise = spring[sy][sx] ? SPRING_RISE : JUMP_RISE;
   if (rise > 0) {
-    return rise <= (spring[sy][sx] ? SPRING_RISE : JUMP_RISE) &&
-           dx <= JUMP_REACH;
+    return rise <= max_rise && dx <= JUMP_REACH &&
+           path_clear(sx, sy, tx, ty, max_rise);
   }
 
-  return dx <= JUMP_REACH - rise;
+  return dx <= JUMP_REACH - rise && path_clear(sx, sy, tx, ty, max_rise);
 }
 
 static void flood(void) {
