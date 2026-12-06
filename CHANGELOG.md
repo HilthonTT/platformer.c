@@ -15,6 +15,10 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
   bumped and hop after you; stomping one lets out its coin. Sugar Rush,
   Assembly Line, Sky Garden and Glacier Pass each have some, and the editor
   has them all.
+- Emotes, from Kenney's Emotes Pack: enemies show a bubble when they spot
+  you, charge, sleep, are dazed or laugh at you, and the player reacts to
+  gems, keys, hearts, secrets, hits and big stomp combos, grows bored when
+  left standing and then dozes off.
 
 - Switch blocks: red blocks (`[`) start solid and blue blocks (`]`) start
   open. A lever swaps them for good each time you touch it, and a button

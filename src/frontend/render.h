@@ -40,6 +40,37 @@ enum {
   SPRITE_FLAG = 111,
 };
 
+/* Speech-bubble emotes: their places on the emotes sheet. */
+typedef enum {
+  EMOTE_NONE = 0,
+  EMOTE_DOTS = 3,
+  EMOTE_HEART = 5,
+  EMOTE_EXCLAIMS = 7,
+  EMOTE_EXCLAIM = 8,
+  EMOTE_QUESTION = 9,
+  EMOTE_SLEEP = 10,
+  EMOTE_SLEEPS = 11,
+  EMOTE_HAPPY = 13,
+  EMOTE_SAD = 14,
+  EMOTE_ANGRY = 15,
+  EMOTE_ALERT = 16,
+  EMOTE_STAR = 17,
+  EMOTE_STARS = 18,
+  EMOTE_MUSIC = 19,
+  EMOTE_ANGER = 22,
+  EMOTE_CASH = 23,
+  EMOTE_SWIRL = 24,
+  EMOTE_CROSS = 25,
+  EMOTE_CIRCLE = 26,
+  EMOTE_IDEA = 27,
+  EMOTE_LAUGH = 28,
+} Emote;
+
+/* Draws emote in a bubble whose tail points down at (cx, bottom). age is
+   seconds since it appeared, for a pop as it does. */
+void render_emote(const Assets *assets, Emote emote, float cx, float bottom,
+                  float age, float time);
+
 /* The idle sprite of skin on the characters sheet. */
 int render_skin_sprite(int skin);
 

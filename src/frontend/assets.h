@@ -20,6 +20,8 @@ typedef enum {
   SHEET_PROMPTS_DARK,
   /* The characters with blue made red when loaded, for the red walker. */
   SHEET_CHARACTERS_RED,
+  /* Speech-bubble emotes, 16 by 16. */
+  SHEET_EMOTES,
   SHEET_COUNT,
 } Sheet;
 

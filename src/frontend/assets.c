@@ -30,6 +30,7 @@ static const SheetInfo SHEETS[SHEET_COUNT] = {
     [SHEET_PROMPTS] = SHEET(ASSET_PROMPTS_PNG, 16, 34),
     [SHEET_PROMPTS_DARK] = SHEET(ASSET_PROMPTS_DARK_PNG, 16, 34),
     [SHEET_CHARACTERS_RED] = SHEET(ASSET_CHARACTERS_PNG, 24, 9),
+    [SHEET_EMOTES] = SHEET(ASSET_EMOTES_PNG, 16, 10),
 };
 
 /* Makes the characters' clearly blue pixels red-orange for

@@ -2169,6 +2169,81 @@ static void draw_mimic(const Assets *assets, float x, float y, float scale,
                    dark);
 }
 
+void render_emote(const Assets *assets, Emote emote, float cx, float bottom,
+                  float age, float time) {
+  if (emote == EMOTE_NONE) {
+    return;
+  }
+  /* It pops up a little larger, then settles, bobbing gently. */
+  float pop = age < 0.12f  ? age / 0.12f * 1.25f
+              : age < 0.2f ? 1.25f - (age - 0.12f) / 0.08f * 0.25f
+                           : 1.0f;
+  float bob = floorf(sinf(time * 4.0f) * 1.0f + 0.5f);
+  float size = 16 * pop;
+  Rectangle src = {(float)((int)emote % 10) * 16, (float)((int)emote / 10) * 16,
+                   16, 16};
+  Rectangle dest = {floorf(cx - size / 2), floorf(bottom - size + bob), size,
+                    size};
+  DrawTexturePro(assets->sheets[SHEET_EMOTES], src, dest, (Vector2){0, 0}, 0,
+                 WHITE);
+}
+
+/* What an enemy shows in a bubble over its head, if anything, from what
+   it is doing. */
+static Emote enemy_emote(const Game *game, const Entity *e) {
+  if (e->dying) {
+    return EMOTE_NONE;
+  }
+  const Player *p = &game->player;
+  float dx = fabsf(p->x - e->x);
+  bool near = dx < 9 * T && fabsf(p->y - e->y) < 6 * T;
+  switch (e->type) {
+  case ENT_DIVER:
+    return e->index == 1 ? EMOTE_EXCLAIM : EMOTE_NONE;
+  case ENT_RED_WALKER:
+    return e->index ? EMOTE_ANGER : EMOTE_NONE;
+  case ENT_PUMPKIN:
+    return e->index == 0   ? (near ? EMOTE_SLEEP : EMOTE_NONE)
+           : e->index == 1 ? EMOTE_EXCLAIM
+                           : EMOTE_NONE;
+  case ENT_BIG_WALKER:
+    return e->index == 1 ? EMOTE_ANGRY : EMOTE_NONE;
+  case ENT_BOSS:
+    switch (e->index) {
+    case 0:
+      return near ? EMOTE_SLEEPS : EMOTE_NONE;
+    case 1:
+      return EMOTE_ANGER;
+    case 4:
+      return EMOTE_SWIRL;
+    default:
+      return EMOTE_NONE;
+    }
+  case ENT_MIMIC:
+    /* Never while hiding, which would give it away. */
+    return e->index == 1 ? EMOTE_LAUGH : EMOTE_NONE;
+  case ENT_GHOST:
+    return e->index ? EMOTE_DOTS : EMOTE_NONE;
+  default:
+    return EMOTE_NONE;
+  }
+}
+
+static bool in_view(View view, float x, float y, float w, float h);
+
+static void draw_enemy_emotes(const Assets *assets, const Game *game, View view,
+                              float time) {
+  for (int i = 0; i < game->entity_count; i++) {
+    const Entity *e = &game->entities[i];
+    if (!e->alive || !in_view(view, e->x, e->y - 2 * T, e->w, e->h + 2 * T)) {
+      continue;
+    }
+    Emote emote = enemy_emote(game, e);
+    /* Drawn settled: an enemy's state does not say when it began. */
+    render_emote(assets, emote, e->x + e->w / 2, e->y - 2, 1.0f, time);
+  }
+}
+
 static void draw_secret_door(const Assets *assets, float tx, float ty,
                              float time, unsigned char alpha) {
   Color tint = {215, 175, 255, alpha};
@@ -2743,6 +2818,8 @@ void render_world(const Assets *assets, const Game *game, View view, int skin,
   if (game->level.start_x >= 0) {
     draw_player(assets, game, skin, time);
   }
+
+  draw_enemy_emotes(assets, game, view, time);
 
   draw_fake_walls(assets, art, game, cx0, cx1, cy0, cy1);
 

@@ -84,6 +84,12 @@ typedef struct {
   Particle particles[PARTICLES_MAX];
   int particle_count;
   Popup popups[POPUPS_MAX];
+  /* The player's emote, an Emote from render.h or 0, how long it has shown
+     and how long it stays; and seconds the player has stood idle. */
+  int emote;
+  float emote_age;
+  float emote_life;
+  float idle;
 } PlayState;
 
 typedef struct {

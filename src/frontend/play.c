@@ -164,6 +164,41 @@ static void freeze(App *app, float seconds) {
 #endif
 }
 
+/* Counts down the player's emote, and has them grow bored and then doze
+   off when left standing still. */
+static void update_player_emote(App *app, float dt) {
+  PlayState *ps = &app->play;
+  const Player *p = &app->game.player;
+  ps->emote_age += dt;
+  bool still = app->game.status == GAME_PLAYING && p->on_ground &&
+               fabsf(p->vx) < 1 && !p->climbing;
+  ps->idle = still ? ps->idle + dt : 0;
+  if (ps->emote != EMOTE_NONE && ps->emote_age >= ps->emote_life) {
+    ps->emote = EMOTE_NONE;
+  }
+  if (ps->emote == EMOTE_NONE || ps->emote == EMOTE_DOTS ||
+      ps->emote == EMOTE_SLEEPS) {
+    Emote bored = ps->idle > 10  ? EMOTE_SLEEPS
+                  : ps->idle > 5 ? EMOTE_DOTS
+                                 : EMOTE_NONE;
+    if (bored != (Emote)ps->emote) {
+      ps->emote = (int)bored;
+      ps->emote_age = 0;
+      ps->emote_life = 1e9f;
+    }
+  }
+  if (app->game.status == GAME_DEAD) {
+    ps->emote = EMOTE_NONE;
+  }
+}
+
+/* Shows emote over the player for life seconds, in place of any other. */
+static void player_emote(PlayState *ps, Emote emote, float life) {
+  ps->emote = (int)emote;
+  ps->emote_age = 0;
+  ps->emote_life = life;
+}
+
 static void handle_event(App *app, const GameEvent *e) {
   PlayState *ps = &app->play;
   const Assets *a = &app->assets;
@@ -183,16 +218,19 @@ static void handle_event(App *app, const GameEvent *e) {
     spawn_particles(ps, e->x, e->y, 6, (Color){255, 220, 90, 255}, 50, 0, 0);
     break;
   case EVENT_GEM:
+    player_emote(ps, EMOTE_STAR, 1.2f);
     assets_play(a, SFX_GEM);
     spawn_particles(ps, e->x, e->y, 16, (Color){120, 210, 255, 255}, 80, 0, 0);
     snprintf(text, sizeof(text), "+%d", SCORE_GEM);
     popup_text(ps, e->x, e->y, text);
     break;
   case EVENT_HEART:
+    player_emote(ps, EMOTE_HEART, 1.0f);
     assets_play(a, SFX_HEART);
     spawn_particles(ps, e->x, e->y, 10, (Color){255, 110, 120, 255}, 60, 0, 0);
     break;
   case EVENT_KEY:
+    player_emote(ps, EMOTE_IDEA, 1.2f);
     assets_play(a, SFX_KEY);
     spawn_particles(ps, e->x, e->y, 10, (Color){255, 220, 90, 255}, 60, 0, 0);
     popup_text(ps, e->x, e->y, "Key!");
@@ -214,6 +252,9 @@ static void handle_event(App *app, const GameEvent *e) {
     popup_sprite(ps, e->x, e->y, SHEET_TILES, SPRITE_COIN);
     break;
   case EVENT_STOMP:
+    if (e->combo >= 3) {
+      player_emote(ps, EMOTE_STARS, 1.0f);
+    }
     /* Each stomp in a row sounds a step higher. */
     assets_play_pitched(
         a, SFX_STOMP, 1.0f + 0.12f * (float)(e->combo > 1 ? e->combo - 1 : 0));
@@ -254,6 +295,7 @@ static void handle_event(App *app, const GameEvent *e) {
     break;
   case EVENT_BITE:
     assets_play_pitched(a, SFX_CACKLE, 0.7f);
+    player_emote(ps, EMOTE_QUESTION, 1.0f);
     spawn_particles(ps, e->x, e->y, 8, (Color){230, 80, 110, 255}, 50, 0, 0);
     popup_text(ps, e->x, e->y - 6, "Chomp!");
     break;
@@ -277,6 +319,7 @@ static void handle_event(App *app, const GameEvent *e) {
     spawn_particles(ps, e->x, e->y, 6, (Color){235, 230, 225, 255}, 40, 10, 40);
     break;
   case EVENT_HURT:
+    player_emote(ps, EMOTE_SWIRL, 1.0f);
     assets_play(a, SFX_HURT);
     spawn_particles(ps, e->x, e->y, 12, (Color){255, 90, 90, 255}, 80, 0, 0);
     shake(app, 4);
@@ -333,6 +376,7 @@ static void handle_event(App *app, const GameEvent *e) {
     assets_play_pitched(a, SFX_MOVE, e->value <= 2 ? 1.5f : 1.1f);
     break;
   case EVENT_SECRET:
+    player_emote(ps, EMOTE_EXCLAIMS, 1.5f);
     assets_play_pitched(a, SFX_GEM, 1.25f);
     spawn_particles(ps, e->x, e->y, 18, (Color){200, 160, 255, 255}, 70, 10, 0);
     popup_text(ps, e->x, e->y - 6, "Secret!");
@@ -381,6 +425,7 @@ static void handle_event(App *app, const GameEvent *e) {
                     100);
     break;
   case EVENT_WIN:
+    player_emote(ps, EMOTE_HAPPY, 10.0f);
     assets_play(a, SFX_DOOR);
     assets_play(a, SFX_WIN);
     for (int i = 0; i < 5; i++) {
@@ -684,6 +729,7 @@ void play_update(App *app) {
     update_camera(app, dt);
     ps->shake = fmaxf(0, ps->shake - dt * 20.0f);
     ps->banner = fmaxf(0, ps->banner - dt);
+    update_player_emote(app, dt);
 
     if (app->game.status == GAME_DEAD) {
       ps->fade =
@@ -1049,6 +1095,9 @@ void play_draw(App *app) {
     render_ghost(&app->assets, gx, gy, gflags, app->settings.skin, app->time);
   }
   render_world(&app->assets, &app->game, view, app->settings.skin, app->time);
+  const Player *pl = &app->game.player;
+  render_emote(&app->assets, (Emote)ps->emote, pl->x + (float)PLAYER_WIDTH / 2,
+               pl->y - 3, ps->emote_age, app->time);
   draw_effects(app);
   EndMode2D();
 

@@ -7,6 +7,7 @@ Kenney (www.kenney.nl), unmodified apart from their file names:
   industrial.png                              Pixel Platformer Industrial Expansion
   blocks_*.png                                Pixel Platformer Blocks
   prompts.png, prompts_dark.png               Input Prompts Pixel 1-Bit (1.1)
+  emotes.png                                  Emotes (pixel, style 1)
 
 License: Creative Commons Zero (CC0)
 http://creativecommons.org/publicdomain/zero/1.0/

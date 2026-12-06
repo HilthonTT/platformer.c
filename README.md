@@ -9,6 +9,7 @@ A 2D pixel-art platformer written in C11 with [raylib](https://www.raylib.com/).
 - Enemies to stomp (walkers, bats, red walkers that charge, ghosts that only move while you look away, pumpkins that roll at you, diver birds that swoop, fish that leap out of the water, snowballs that grow as they roll, and mimics posing as coin boxes) or avoid (spiky walkers, spike balls, wall crawlers, flame jets and falling icicles), turrets that fire slow shots you can jump or stomp, plus spikes and bottomless pits. Stomps in a row without landing double the points each time: 100, 200, 400, up to 1600.
 - A boss, the Stone King, who leaps at you and sends shockwaves along the floor. Stomp it while it is dazed, three times.
 - Levers and buttons that swap red and blue switch blocks: for good, or for five seconds to race across.
+- Speech-bubble emotes: enemies show when they spot you, sleep or are dazed, and the player reacts to gems, keys, secrets and hits, and dozes off when left alone.
 - Coins, coin boxes, food, hearts, and keys that open locked gates.
 - Fake walls that hide secret rooms, and secret exits that unlock bonus levels.
 - Three hidden gems in every level, checkpoints, and a level select that shows the gems you have found and your best time and score.
