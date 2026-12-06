@@ -1972,6 +1972,203 @@ static void draw_wave(const Entity *e, float time) {
   }
 }
 
+/* ---- Diver birds, fish, wall crawlers, snowballs and mimics ---- */
+
+/* A diver bird, 16 by 12, facing left: wings up, then wings down. */
+static const char *const DIVER_UP[] = {
+    "........oo......", ".......oWWo.....", "......oWWWo.....",
+    "...ooooWWo......", "..oBBBBooBoooo..", ".oBWEBBBBBBBBBo.",
+    "YYoBBBBBBBBBBo..", ".YoLLLBBBBBBo...", "..oLLLLLLBBo....",
+    "...oooLLLoo.....", "................", "................",
+};
+static const char *const DIVER_DOWN[] = {
+    "................", "................", "................",
+    "...oooo.........", "..oBBBBooooooo..", ".oBWEBBBBBBBBBo.",
+    "YYoBBBBBWWWBBo..", ".YoLLLBWWWWBo...", "..oLLLLWWWWo....",
+    "...oooLoWWo.....", "........oo......", "................",
+};
+
+enum { DIVER_ROWS = (int)(sizeof(DIVER_UP) / sizeof(DIVER_UP[0])) };
+
+/* A diver bird with its top-left at (x, y), facing left unless flip.
+   Angry, its eye glows red. */
+static void draw_diver(float x, float y, bool flip, float scale, float sy,
+                       bool wings_up, bool angry, unsigned char alpha) {
+  const PixelInk inks[] = {
+      {'o', {52, 46, 70, alpha}},
+      {'B', {94, 132, 196, alpha}},
+      {'W', {150, 186, 236, alpha}},
+      {'L', {236, 228, 214, alpha}},
+      {'Y', {255, 196, 64, alpha}},
+      {'E', angry ? (Color){230, 40, 50, alpha} : (Color){30, 26, 40, alpha}},
+  };
+  draw_pixels(wings_up ? DIVER_UP : DIVER_DOWN, DIVER_ROWS, x, y, flip, scale,
+              sy, inks, (int)(sizeof(inks) / sizeof(inks[0])));
+}
+
+/* A fish, 14 by 12, heading up. */
+static const char *const FISH_ART[] = {
+    ".....oooo.....", "....oFFFFo....", "...oTFFFFTo...", "..oFEFFFFEFo..",
+    "..oFFFFFFFFo..", ".ooFLLLLLLFoo.", "oRoFLLLLLLFoRo", "oRRoFLLLLFoRRo",
+    ".oRoFFFFFFoRo.", "..o.oFFFFo.o..", "....oRRRRo....", "...oRRooRRo...",
+};
+
+enum { FISH_ROWS = (int)(sizeof(FISH_ART) / sizeof(FISH_ART[0])) };
+
+/* A fish with its top-left at (x, y), heading up, or down if down. */
+static void draw_fish(float x, float y, bool down, float scale, float sy,
+                      unsigned char alpha) {
+  const char *rows[FISH_ROWS];
+  for (int r = 0; r < FISH_ROWS; r++) {
+    rows[r] = FISH_ART[down ? FISH_ROWS - 1 - r : r];
+  }
+  const PixelInk inks[] = {
+      {'o', {60, 40, 60, alpha}},    {'F', {240, 120, 70, alpha}},
+      {'L', {255, 214, 160, alpha}}, {'R', {214, 70, 80, alpha}},
+      {'E', {30, 24, 36, alpha}},    {'T', {255, 255, 255, alpha}},
+  };
+  draw_pixels(rows, FISH_ROWS, x, y, false, scale, sy, inks,
+              (int)(sizeof(inks) / sizeof(inks[0])));
+}
+
+/* Right, down, left, up: the ways a wall crawler moves and clings. */
+static const float CRAWL_WAYS[4][2] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
+
+/* A wall crawler centred on (cx, cy): a spiny shell with legs toward the
+   surface it clings to (cling, or -1 for none) and eyes toward where it
+   goes (move). */
+static void draw_crawler(float cx, float cy, float scale, int move, int cling,
+                         float time, unsigned char alpha) {
+  Color outline = {52, 30, 64, alpha};
+  Color shell = {150, 80, 190, alpha};
+  Color light = {200, 140, 230, alpha};
+  Color spike = {236, 230, 240, alpha};
+  float r = 6 * scale;
+
+  if (cling >= 0) {
+    /* Three legs, scuttling, toward the surface. */
+    float lx = CRAWL_WAYS[cling][0];
+    float ly = CRAWL_WAYS[cling][1];
+    for (int i = -1; i <= 1; i++) {
+      float wiggle = sinf(time * 18.0f + (float)i * 2.0f) * scale;
+      float ox = cx + (-ly * (float)i * 4 * scale) + lx * (r - scale);
+      float oy = cy + (lx * (float)i * 4 * scale) + ly * (r - scale);
+      DrawRectangleRec(
+          (Rectangle){floorf(ox + lx * 2 * scale - ly * wiggle - scale / 2),
+                      floorf(oy + ly * 2 * scale + lx * wiggle - scale / 2),
+                      2 * scale, 2 * scale},
+          outline);
+    }
+  }
+
+  /* Eight spines, turning slowly as it goes. */
+  for (int i = 0; i < 8; i++) {
+    float a = (float)i * 0.785f + time * 1.5f;
+    Vector2 tip = {cx + cosf(a) * (r + 3 * scale),
+                   cy + sinf(a) * (r + 3 * scale)};
+    Vector2 b1 = {cx + cosf(a - 0.35f) * r, cy + sinf(a - 0.35f) * r};
+    Vector2 b2 = {cx + cosf(a + 0.35f) * r, cy + sinf(a + 0.35f) * r};
+    DrawTriangle(tip, b2, b1, spike);
+    DrawTriangleLines(tip, b2, b1, outline);
+  }
+  DrawCircleV((Vector2){cx, cy}, r + scale, outline);
+  DrawCircleV((Vector2){cx, cy}, r, shell);
+  DrawCircleV((Vector2){cx - 2 * scale, cy - 2 * scale}, 2 * scale, light);
+
+  /* Eyes looking where it goes. */
+  float ex = CRAWL_WAYS[move][0] * 2 * scale;
+  float ey = CRAWL_WAYS[move][1] * 2 * scale;
+  for (int side = -1; side <= 1; side += 2) {
+    float px = cx + ex - CRAWL_WAYS[move][1] * (float)side * 2.5f * scale;
+    float py = cy + ey + CRAWL_WAYS[move][0] * (float)side * 2.5f * scale;
+    DrawRectangleRec((Rectangle){floorf(px - scale), floorf(py - scale),
+                                 2 * scale, 2 * scale},
+                     (Color){255, 255, 255, alpha});
+    DrawRectangleRec(
+        (Rectangle){floorf(px + ex / 2), floorf(py + ey / 2), scale, scale},
+        outline);
+  }
+}
+
+/* A snowball size across, standing on (cx, bottom), rolled by angle
+   radians, with a scowl toward dir (-1 or 1). */
+static void draw_snowball(float cx, float bottom, float size, float angle,
+                          int dir, float sy, unsigned char alpha) {
+  float r = size / 2;
+  float cy = bottom - r * sy;
+  Color outline = {70, 96, 130, alpha};
+  DrawEllipse((int)cx, (int)cy, r + 1, (r + 1) * sy, outline);
+  DrawEllipse((int)cx, (int)cy, r, r * sy, (Color){246, 250, 255, alpha});
+  DrawEllipse((int)(cx + r * 0.25f), (int)(cy + r * 0.3f * sy), r * 0.6f,
+              r * 0.5f * sy, (Color){206, 226, 246, alpha});
+  /* Lumps that turn as it rolls. */
+  for (int i = 0; i < 3; i++) {
+    float a = angle + (float)i * 2.09f;
+    DrawRectangleRec((Rectangle){floorf(cx + cosf(a) * r * 0.6f),
+                                 floorf(cy + sinf(a) * r * 0.6f * sy), 2, 2},
+                     (Color){180, 204, 230, alpha});
+  }
+  if (sy < 1) {
+    return;
+  }
+  /* Two angry eyes on the side it rolls toward. */
+  float fx = cx + (float)dir * r * 0.35f;
+  for (int side = -1; side <= 1; side += 2) {
+    float px = floorf(fx + (float)side * r * 0.3f);
+    float py = floorf(cy - r * 0.25f);
+    DrawRectangleRec((Rectangle){px, py, 2, 2}, (Color){40, 40, 60, alpha});
+    DrawRectangleRec(
+        (Rectangle){px - 1, py - 2 + (float)(side * dir > 0), 4, 1}, outline);
+  }
+}
+
+/* A mimic on its coin box sprite, top-left at (x, y). open is how wide
+   its mouth gapes in pixels, 0 shut. */
+static void draw_mimic(const Assets *assets, float x, float y, float scale,
+                       float sy, float open, unsigned char alpha) {
+  float size = T * scale;
+  Color tint = {255, 255, 255, alpha};
+  if (sy < 1) {
+    assets_draw_scaled(assets, SHEET_TILES, SPRITE_BOX, x, y + size * (1 - sy),
+                       false, scale, sy, tint);
+    return;
+  }
+  if (scale == 1.0f) {
+    assets_draw(assets, SHEET_TILES, SPRITE_BOX, x, y, false, tint);
+  } else {
+    assets_draw_scaled(assets, SHEET_TILES, SPRITE_BOX, x, y, false, scale,
+                       scale, tint);
+  }
+  if (open <= 0) {
+    return;
+  }
+  /* A dark mouth across its middle, lined with teeth, and mean eyes. */
+  float top = y + 9 * scale - open * scale / 2;
+  Color dark = {40, 16, 30, alpha};
+  Color tooth = {255, 255, 255, alpha};
+  DrawRectangleRec(
+      (Rectangle){x + 2 * scale, floorf(top), 14 * scale, open * scale}, dark);
+  DrawRectangleRec((Rectangle){x + 6 * scale,
+                               floorf(top + open * scale - 2 * scale),
+                               6 * scale, 2 * scale},
+                   (Color){230, 80, 110, alpha});
+  for (int i = 0; i < 4; i++) {
+    float tx = x + (3 + (float)i * 3.5f) * scale;
+    DrawRectangleRec((Rectangle){floorf(tx), floorf(top), 2 * scale, 2 * scale},
+                     tooth);
+    DrawRectangleRec((Rectangle){floorf(tx + 1.5f * scale),
+                                 floorf(top + open * scale - 2 * scale),
+                                 2 * scale, 2 * scale},
+                     tooth);
+  }
+  DrawRectangleRec(
+      (Rectangle){x + 4 * scale, floorf(top - 4 * scale), 3 * scale, 2 * scale},
+      dark);
+  DrawRectangleRec((Rectangle){x + 11 * scale, floorf(top - 4 * scale),
+                               3 * scale, 2 * scale},
+                   dark);
+}
+
 static void draw_secret_door(const Assets *assets, float tx, float ty,
                              float time, unsigned char alpha) {
   Color tint = {215, 175, 255, alpha};
@@ -2036,6 +2233,22 @@ bool render_piece_icon(const Assets *assets, char c, float cx, float bottom,
   case 'E':
     draw_sheet_sprite(assets, SHEET_TILES, SPRITE_DOOR, cx, bottom, scale,
                       false, (Color){215, 175, 255, alpha});
+    return true;
+  case 'd':
+    draw_diver(x + scale, bottom - 13 * scale, false, scale, 1, true, false,
+               alpha);
+    return true;
+  case 'p':
+    draw_fish(x + 2 * scale, bottom - 14 * scale, false, scale, 1, alpha);
+    return true;
+  case 'a':
+    draw_crawler(cx, bottom - 9 * scale, scale, 2, 1, 0, alpha);
+    return true;
+  case 's':
+    draw_snowball(cx, bottom - scale, 14 * scale, 0, -1, 1, alpha);
+    return true;
+  case 'Q':
+    draw_mimic(assets, x, bottom - T * scale, scale, 1, 4, alpha);
     return true;
   case 'K':
     draw_stone_king(assets, cx, bottom, scale * 0.5f, true, false, 1, 1,
@@ -2284,6 +2497,52 @@ static void draw_entity(const Assets *assets, const ThemeArt *art,
       float shake = e->index == 1 ? floorf(sinf(time * 60.0f) + 0.5f) : 0;
       draw_icicle(x + shake, e->y, 1, 1, 255);
     }
+    break;
+  }
+  case ENT_DIVER: {
+    /* Its cry: wings beating fast and a red eye, with a shiver. Swooping,
+       wings tucked. */
+    bool aiming = e->index == 1;
+    bool swooping = e->index == 2;
+    float shiver = aiming ? floorf(sinf(time * 50.0f) + 0.5f) : 0;
+    bool up = swooping ? false : frame(e->t, aiming ? 20 : 8, 2) == 0;
+    draw_diver(floorf(e->x + e->w / 2 - 8 + shiver), floorf(e->y + e->h - 11),
+               e->dir > 0, 1, e->dying ? 0.5f : 1, up, aiming || swooping, 255);
+    break;
+  }
+  case ENT_FISH:
+    draw_fish(floorf(e->x + e->w / 2 - 7), floorf(e->y), e->vy > 0, 1,
+              e->dying ? 0.5f : 1, 255);
+    break;
+  case ENT_CRAWLER:
+    draw_crawler(floorf(e->x + e->w / 2), floorf(e->y + e->h / 2), 1, e->index,
+                 e->dir == 0 ? -1 : e->count, e->t, 255);
+    break;
+  case ENT_SNOWBALL: {
+    /* Squashed for a moment after a stomp. */
+    float sy = e->dying ? 0.4f : e->timer > 0 ? 0.7f : 1;
+    float angle = (e->x - e->home_x) / fmaxf(e->w / 2, 1);
+    if (!e->dying) {
+      draw_shadow(e->x + e->w / 2, e->y + e->h, e->w);
+    }
+    draw_snowball(e->x + e->w / 2, e->y + e->h, e->w, angle, e->dir, sy, 255);
+    break;
+  }
+  case ENT_MIMIC: {
+    float open = 0;
+    float lift = 0;
+    if (e->index == 0) {
+      /* Hiding, it gives itself away now and then with a twitch. */
+      if (fmodf(e->t + (float)e->tx * 0.7f, 3.2f) < 0.15f) {
+        open = 1;
+        lift = -1;
+      }
+    } else {
+      open = e->vy != 0 ? 6 : 3 + floorf(sinf(e->t * 8.0f) + 1);
+    }
+    draw_mimic(assets, floorf(e->x + e->w / 2 - T / 2),
+               floorf(e->y + e->h - T + lift), 1, e->dying ? 0.5f : 1, open,
+               255);
     break;
   }
   case ENT_PLATFORM_H:

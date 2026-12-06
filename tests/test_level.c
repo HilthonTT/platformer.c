@@ -231,7 +231,7 @@ static void test_full_height_map_with_trailing_blank_lines(void) {
 static void test_object_chars_match_the_parser(void) {
   /* Every object the map can hold, including the newest, and nothing
      else. */
-  const char *objects = "o$+kfScDwxbgMV*ChWluTRGJFv";
+  const char *objects = "o$+kfScDwxbgMV*ChWluTRGJFvEKdpasQ";
   for (const char *c = objects; *c != '\0'; c++) {
     EXPECT(level_char_is_object(*c));
   }

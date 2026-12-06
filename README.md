@@ -6,7 +6,7 @@ A 2D pixel-art platformer written in C11 with [raylib](https://www.raylib.com/).
 
 - 15 built-in levels across seven worlds: grassland, desert, snow, farm, candy, factory and castle, plus a bonus level behind a secret exit.
 - Run, jump (hold for a higher jump), slide down walls and wall-jump up shafts, climb ladders, swim, and bounce on springs, enemies and moving platforms.
-- Enemies to stomp (walkers, bats, red walkers that charge, ghosts that only move while you look away, pumpkins that roll at you) or avoid (spiky walkers, spike balls, flame jets and falling icicles), turrets that fire slow shots you can jump or stomp, plus spikes and bottomless pits. Stomps in a row without landing double the points each time: 100, 200, 400, up to 1600.
+- Enemies to stomp (walkers, bats, red walkers that charge, ghosts that only move while you look away, pumpkins that roll at you, diver birds that swoop, fish that leap out of the water, snowballs that grow as they roll, and mimics posing as coin boxes) or avoid (spiky walkers, spike balls, wall crawlers, flame jets and falling icicles), turrets that fire slow shots you can jump or stomp, plus spikes and bottomless pits. Stomps in a row without landing double the points each time: 100, 200, 400, up to 1600.
 - A boss, the Stone King, who leaps at you and sends shockwaves along the floor. Stomp it while it is dazed, three times.
 - Levers and buttons that swap red and blue switch blocks: for good, or for five seconds to race across.
 - Coins, coin boxes, food, hearts, and keys that open locked gates.
@@ -172,6 +172,11 @@ par: 30
 |           |                        | `J`       | pumpkin: wakes when you come near and rolls at you (can be stomped) |
 |           |                        | `F`       | flame jet: a floor vent that shoots a flame two tiles high now and then |
 |           |                        | `v`       | icicle: hangs under a ceiling, falls when you pass below, grows back |
+|           |                        | `d`       | diver bird: hovers, cries out, then swoops at you below it (can be stomped) |
+|           |                        | `p`       | fish: leaps out of the water now and then (can be stomped) |
+|           |                        | `a`       | wall crawler: creeps over floors, walls and ceilings (cannot be stomped) |
+|           |                        | `s`       | snowball: rolls along growing; a big one takes two stomps |
+|           |                        | `Q`       | mimic: looks like a coin box, bites when bumped, then hops after you |
 | `[`       | red switch block, solid until swapped | `E` | secret exit: a hidden door that also unlocks the bonus level named by `secret` |
 | `]`       | blue switch block, open until swapped | `K` | boss: the Stone King, who drops a key when beaten |
 | `%`       | fake wall: looks like ground, can be walked through; objects drawn in or next to it are hidden in it | | |

@@ -114,6 +114,23 @@ typedef enum {
      beat it, and it drops a key. Elsewhere it hurts, but landing on it
      while it is not dazed only bounces the player off. */
   ENT_BOSS,
+  /* Hovers until the player is below it and in sight, cries out, then
+     swoops in a straight line at where they stood and flies back home. It
+     can be stomped. */
+  ENT_DIVER,
+  /* Waits under water and leaps straight up out of it now and then. It can
+     be stomped. */
+  ENT_FISH,
+  /* Creeps along the surface it clings to, around corners, over floors,
+     walls and ceilings alike. It cannot be stomped. */
+  ENT_CRAWLER,
+  /* Rolls along, growing as it goes and rolling faster the bigger it is.
+     Off a ledge it falls. A big one shrinks back when stomped, a small one
+     is beaten. */
+  ENT_SNOWBALL,
+  /* Looks like a coin box. Bumping into it wakes it, with a bite, and then
+     it hops after the player. It can be stomped, and drops a coin. */
+  ENT_MIMIC,
   /* A turret's shot: flies straight until it hits a wall or goes far. It
      hurts, but can be stomped from above. Not in level files, so it comes
      after every type that is. */
@@ -257,6 +274,10 @@ typedef enum {
   EVENT_BOSS_DEFEAT,
   /* The player bounced off the boss while it was not dazed. */
   EVENT_CLANK,
+  /* A diver bird spotted the player and is about to swoop. */
+  EVENT_DIVE,
+  /* A mimic woke up and bit. */
+  EVENT_BITE,
 } EventType;
 
 typedef struct {

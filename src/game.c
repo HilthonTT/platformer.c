@@ -97,6 +97,38 @@ static const int WAVE_W = 10;
 static const int WAVE_H = 9;
 static const float WAVE_RANGE = 20.0f * (float)TILE_SIZE;
 
+/* A diver bird spots the player below it within DIVER_SIGHT across and
+   DIVER_DEPTH down, cries out for DIVER_AIM seconds, swoops at
+   DIVER_SPEED, flies home at DIVER_RETURN and rests DIVER_REST before it
+   can swoop again. */
+static const float DIVER_SIGHT = 5.0f * (float)TILE_SIZE;
+static const float DIVER_DEPTH = 8.0f * (float)TILE_SIZE;
+static const float DIVER_AIM = 0.5f;
+static const float DIVER_SPEED = 190.0f;
+static const float DIVER_RETURN = 70.0f;
+static const float DIVER_REST = 1.2f;
+/* A fish waits FISH_REST seconds between leaps; a leap rises about four
+   tiles from where it waits. */
+static const float FISH_REST = 1.6f;
+static const float FISH_JUMP = 370.0f;
+/* Events from farther away than this are not reported, so a level's
+   fish do not all splash in the player's ears. */
+static const float HEAR_RANGE = 14.0f * (float)TILE_SIZE;
+static const float CRAWLER_SPEED = 32.0f;
+/* A snowball grows from SNOW_MIN to SNOW_MAX pixels across at SNOW_GROW a
+   second, and rolls faster the bigger it is. One of SNOW_BIG or more takes
+   two stomps. */
+static const float SNOW_MIN = 10.0f;
+static const float SNOW_MAX = 18.0f;
+static const float SNOW_BIG = 14.0f;
+static const float SNOW_GROW = 2.5f;
+static const float SNOW_SPEED = 34.0f;
+static const float SNOW_SPEED_GROWN = 4.0f;
+/* An awake mimic's hops. */
+static const float MIMIC_HOP = 270.0f;
+static const float MIMIC_SPEED = 62.0f;
+static const float MIMIC_REST = 0.45f;
+
 /* How the boss fights at each hit point left, from the last up: leaps
    before it is dazed, seconds between leaps, seconds dazed, and how fast
    its shockwaves run. */
@@ -112,7 +144,7 @@ static const struct {
 };
 
 /* Level spawns become entities of the same number. */
-_Static_assert((int)SPAWN_BOSS == (int)ENT_BOSS,
+_Static_assert((int)SPAWN_MIMIC == (int)ENT_MIMIC,
                "SpawnType and EntityType must line up");
 
 /* A pumpkin's, flame jet's and icicle's index. */
@@ -146,6 +178,27 @@ enum {
   /* Just stomped: flashing and harmless for a moment. */
   BOSS_HURT,
 };
+
+/* A diver bird's, a fish's and a mimic's index. */
+enum {
+  DIVER_HOVERING,
+  DIVER_AIMING,
+  DIVER_SWOOPING,
+  DIVER_RETURNING,
+};
+enum {
+  FISH_WAITING,
+  FISH_LEAPING,
+};
+enum {
+  MIMIC_HIDING,
+  MIMIC_AWAKE,
+};
+
+/* The four ways a wall crawler can move or cling, clockwise from right; a
+   crawler's index is the way it moves and its count the way to the
+   surface it clings to. */
+static const int WAYS[4][2] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
 
 /* A crusher's index. */
 enum {
@@ -338,6 +391,26 @@ static void spawn_entity(Game *game, const Spawn *spawn, int *gem_slot) {
     break;
   case ENT_ICICLE:
     e.x = tx + 5, e.y = ty, e.w = 8, e.h = 14;
+    break;
+  case ENT_DIVER:
+    e.x = tx + 2, e.y = ty + 4, e.w = 14, e.h = 10;
+    break;
+  case ENT_FISH:
+    e.x = tx + 3, e.y = ty + 3, e.w = 12, e.h = 12;
+    /* Fish side by side take turns. */
+    e.timer = FISH_REST * (float)(spawn->x % 3 + 1) / 3.0f;
+    break;
+  case ENT_CRAWLER:
+    e.x = tx + 2, e.y = ty + 2, e.w = 14, e.h = 14;
+    /* Not clinging to anything yet: it looks below it first. */
+    e.dir = 0, e.count = 1;
+    break;
+  case ENT_SNOWBALL:
+    e.x = tx + (T - SNOW_MIN) / 2, e.y = ty + T - SNOW_MIN;
+    e.w = SNOW_MIN, e.h = SNOW_MIN;
+    break;
+  case ENT_MIMIC:
+    e.x = tx + 1, e.y = ty + 1, e.w = 16, e.h = 16;
     break;
   }
 
@@ -1306,6 +1379,273 @@ static void update_wave(Game *game, Entity *e) {
   e->x += step;
 }
 
+/* Whether nothing solid lies on the straight line from (x0, y0) to
+   (x1, y1). */
+static bool clear_line(const Game *game, float x0, float y0, float x1,
+                       float y1) {
+  float dx = x1 - x0;
+  float dy = y1 - y0;
+  int steps = (int)(sqrtf(dx * dx + dy * dy) / 4.0f) + 1;
+  for (int i = 1; i < steps; i++) {
+    float k = (float)i / (float)steps;
+    if (tile_is_solid(
+            game_tile(game, tile_of(x0 + dx * k), tile_of(y0 + dy * k)))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* Moves e's centre toward (x, y) by at most step; returns whether it got
+   there. */
+static bool fly_to(Entity *e, float x, float y, float step) {
+  float dx = x - (e->x + e->w / 2);
+  float dy = y - (e->y + e->h / 2);
+  float dist = sqrtf(dx * dx + dy * dy);
+  if (dist <= step) {
+    e->x += dx;
+    e->y += dy;
+    return true;
+  }
+  e->x += dx / dist * step;
+  e->y += dy / dist * step;
+  return false;
+}
+
+static void update_diver(Game *game, Entity *e) {
+  const Player *p = &game->player;
+  float px = p->x + PW / 2;
+  float py = p->y + PH / 2;
+  float ex = e->x + e->w / 2;
+  float ey = e->y + e->h / 2;
+
+  switch (e->index) {
+  case DIVER_HOVERING: {
+    e->x = e->home_x;
+    e->y = e->home_y + sinf(e->t * 4.0f) * 2.0f;
+    float dy = py - ey;
+    if (game->status == GAME_PLAYING && e->timer <= 0 &&
+        fabsf(px - ex) < DIVER_SIGHT && dy > T && dy < DIVER_DEPTH &&
+        clear_line(game, ex, ey, px, py)) {
+      e->dir = px < ex ? -1 : 1;
+      e->index = DIVER_AIMING;
+      e->timer = DIVER_AIM;
+      emit(game, EVENT_DIVE, ex, ey);
+    }
+    break;
+  }
+  case DIVER_AIMING:
+    /* It keeps an eye on the player, and swoops at where they are when
+       its cry ends. */
+    e->dir = px < ex ? -1 : 1;
+    if (e->timer <= 0) {
+      float dx = px - ex;
+      float dy = py - ey;
+      float dist = fmaxf(1, sqrtf(dx * dx + dy * dy));
+      e->vx = dx / dist * DIVER_SPEED;
+      e->vy = dy / dist * DIVER_SPEED;
+      e->index = DIVER_SWOOPING;
+      /* It flies on a little past where the player was. */
+      e->timer = (dist + T) / DIVER_SPEED;
+    }
+    break;
+  case DIVER_SWOOPING: {
+    float sx = e->vx * GAME_DT;
+    float sy = e->vy * GAME_DT;
+    if (e->timer <= 0 ||
+        box_hits_tiles(game, e->x + sx, e->y + sy, e->w, e->h, false)) {
+      e->index = DIVER_RETURNING;
+      e->vx = 0;
+      e->vy = 0;
+    } else {
+      e->x += sx;
+      e->y += sy;
+    }
+    break;
+  }
+  default: {
+    float hx = e->home_x + e->w / 2;
+    float hy = e->home_y + e->h / 2;
+    e->dir = hx < ex ? -1 : 1;
+    if (fly_to(e, hx, hy, DIVER_RETURN * GAME_DT)) {
+      e->index = DIVER_HOVERING;
+      e->timer = DIVER_REST;
+      e->t = 0;
+    }
+    break;
+  }
+  }
+}
+
+/* Whether the player is near enough to hear something at (x, y). */
+static bool in_earshot(const Game *game, float x, float y) {
+  const Player *p = &game->player;
+  return fabsf(p->x - x) < HEAR_RANGE && fabsf(p->y - y) < HEAR_RANGE;
+}
+
+static void update_fish(Game *game, Entity *e) {
+  if (e->index == FISH_WAITING) {
+    e->x = e->home_x;
+    e->y = e->home_y + sinf(e->t * 3.0f) * 1.5f;
+    if (e->timer <= 0) {
+      e->index = FISH_LEAPING;
+      e->y = e->home_y;
+      e->vy = -FISH_JUMP;
+      e->dir = 1;
+    }
+    return;
+  }
+
+  /* It leaps through whatever is above the water, and splashes where it
+     crosses the surface. */
+  float cx = e->x + e->w / 2;
+  bool wet =
+      game_tile(game, tile_of(cx), tile_of(e->y + e->h / 2)) == TILE_WATER;
+  e->vy += GRAVITY * GAME_DT;
+  e->y += e->vy * GAME_DT;
+  e->dir = e->vy < 0 ? 1 : -1;
+  bool now_wet =
+      game_tile(game, tile_of(cx), tile_of(e->y + e->h / 2)) == TILE_WATER;
+  if (wet != now_wet && in_earshot(game, cx, e->y)) {
+    emit(game, EVENT_SPLASH, cx, e->y + e->h / 2);
+  }
+  if (e->vy > 0 && e->y >= e->home_y) {
+    e->y = e->home_y;
+    e->vy = 0;
+    e->index = FISH_WAITING;
+    e->timer = FISH_REST;
+    e->t = 0;
+  }
+}
+
+static bool solid_at(const Game *game, int tx, int ty) {
+  return tile_is_solid(game_tile(game, tx, ty));
+}
+
+/* At the centre of cell (cx, cy), picks the way a wall crawler goes next:
+   round an outer corner when the surface ends, up an inner corner when a
+   wall is ahead. With nothing to cling to it falls. */
+static void crawler_turn(const Game *game, Entity *e, int cx, int cy) {
+  if (e->dir != 0 &&
+      !solid_at(game, cx + WAYS[e->count][0], cy + WAYS[e->count][1])) {
+    /* The surface ended under it. The corner it went past is behind it on
+       the clinging side: round it onto its far side, or fall if the
+       surface has gone. */
+    int bx = cx - WAYS[e->index][0] + WAYS[e->count][0];
+    int by = cy - WAYS[e->index][1] + WAYS[e->count][1];
+    if (solid_at(game, bx, by)) {
+      int move = e->index;
+      e->index = e->count;
+      e->count = (move + 2) % 4;
+    } else {
+      e->dir = 0;
+    }
+  }
+
+  if (e->dir == 0) {
+    /* Spawned, or falling: cling to the first surface beside it, looking
+       below first, and go along it, to the left on a floor. */
+    int cling = -1;
+    for (int k = 0; k < 4 && cling < 0; k++) {
+      int w = (1 + k) % 4;
+      if (solid_at(game, cx + WAYS[w][0], cy + WAYS[w][1])) {
+        cling = w;
+      }
+    }
+    if (cling < 0) {
+      e->index = 1;
+      e->count = 1;
+      return;
+    }
+    e->count = cling;
+    e->index = (cling + 1) % 4;
+    e->dir = 1;
+  }
+
+  /* A wall ahead: climb it, as often as it takes in a corner. */
+  for (int k = 0;
+       k < 4 && solid_at(game, cx + WAYS[e->index][0], cy + WAYS[e->index][1]);
+       k++) {
+    int move = e->index;
+    e->index = (e->count + 2) % 4;
+    e->count = move;
+  }
+}
+
+static void update_crawler(Game *game, Entity *e) {
+  float step = CRAWLER_SPEED * GAME_DT * (e->dir == 0 ? 3.0f : 1.0f);
+  int cx = tile_of(e->x + e->w / 2);
+  int cy = tile_of(e->y + e->h / 2);
+  if (solid_at(game, cx, cy)) {
+    /* A switch block closed on it. */
+    e->alive = false;
+    return;
+  }
+  if (e->t <= GAME_DT) {
+    crawler_turn(game, e, cx, cy);
+  }
+
+  /* It heads for the centre of the next cell along, which half a cell
+     ahead of its own centre always lies in. */
+  int nx = tile_of(e->x + e->w / 2 + (float)WAYS[e->index][0] * (T / 2 + EDGE));
+  int ny = tile_of(e->y + e->h / 2 + (float)WAYS[e->index][1] * (T / 2 + EDGE));
+  if (fly_to(e, ((float)nx + 0.5f) * T, ((float)ny + 0.5f) * T, step)) {
+    crawler_turn(game, e, nx, ny);
+  }
+  if (e->y > (float)(game->level.height + 4) * T) {
+    e->alive = false;
+  }
+}
+
+static void update_snowball(Game *game, Entity *e) {
+  float speed = SNOW_SPEED + (e->w - SNOW_MIN) * SNOW_SPEED_GROWN;
+  walk(game, e, speed);
+  bool grounded = fall(game, e);
+  if (!grounded || e->timer > 0 || e->w >= SNOW_MAX) {
+    return;
+  }
+  /* It grows about its bottom centre, where there is room. */
+  float d = fminf(SNOW_GROW * GAME_DT, SNOW_MAX - e->w);
+  if (!box_hits_tiles(game, e->x - d / 2, e->y - d, e->w + d, e->h + d - 1,
+                      false)) {
+    e->x -= d / 2;
+    e->y -= d;
+    e->w += d;
+    e->h += d;
+  }
+}
+
+static void update_mimic(Game *game, Entity *e) {
+  if (e->index == MIMIC_HIDING) {
+    return;
+  }
+
+  /* Awake, it hops after the player, in place at a ledge. */
+  if (e->vy != 0) {
+    float step = e->vx * GAME_DT;
+    if (box_hits_tiles(game, e->x + step, e->y, e->w, e->h - 1, false)) {
+      e->vx = 0;
+    } else {
+      e->x += step;
+    }
+  }
+  bool grounded = fall(game, e);
+  if (!grounded) {
+    return;
+  }
+  e->vx = 0;
+  if (e->timer > 0) {
+    return;
+  }
+  if (game->status == GAME_PLAYING) {
+    e->dir = game->player.x + PW / 2 < e->x + e->w / 2 ? -1 : 1;
+  }
+  bool safe = !ledge_ahead(game, e, 1) && !ledge_ahead(game, e, T);
+  e->vx = safe ? (float)e->dir * MIMIC_SPEED : 0;
+  e->vy = -MIMIC_HOP;
+  e->timer = MIMIC_REST + 2.0f * MIMIC_HOP / GRAVITY;
+}
+
 /* Puts the boss back as it was, for a player who died fighting it, and
    clears its shockwaves. */
 static void reset_bosses(Game *game) {
@@ -1522,6 +1862,21 @@ static void update_entities(Game *game) {
       break;
     case ENT_ICICLE:
       update_icicle(game, e);
+      break;
+    case ENT_DIVER:
+      update_diver(game, e);
+      break;
+    case ENT_FISH:
+      update_fish(game, e);
+      break;
+    case ENT_CRAWLER:
+      update_crawler(game, e);
+      break;
+    case ENT_SNOWBALL:
+      update_snowball(game, e);
+      break;
+    case ENT_MIMIC:
+      update_mimic(game, e);
       break;
     case ENT_BAT: {
       float step = BAT_SPEED * GAME_DT * (float)e->dir;
@@ -1860,6 +2215,49 @@ static void touch_entity(Game *game, Entity *e, float prev_bottom, bool falling,
       hurt(game, ex);
     }
     break;
+  case ENT_SNOWBALL:
+    if (falling && prev_bottom <= e->y + 6) {
+      p->y = e->y - PH;
+      bounce(game, input->jump ? STOMP_BOUNCE_HELD : STOMP_BOUNCE, input->jump);
+      score_stomp(game, SCORE_STOMP, ex, e->y);
+      if (e->w >= SNOW_BIG) {
+        /* Knocked back down to a small one, squashed for a moment. */
+        float bottom = e->y + e->h;
+        e->x = ex - SNOW_MIN / 2;
+        e->y = bottom - SNOW_MIN;
+        e->w = SNOW_MIN;
+        e->h = SNOW_MIN;
+        e->timer = 0.3f;
+      } else {
+        e->dying = true;
+        e->timer = DYING_TIME;
+      }
+    } else {
+      hurt(game, ex);
+    }
+    break;
+  case ENT_MIMIC:
+    if (falling && prev_bottom <= e->y + 6) {
+      e->dying = true;
+      e->timer = DYING_TIME;
+      p->y = e->y - PH;
+      bounce(game, input->jump ? STOMP_BOUNCE_HELD : STOMP_BOUNCE, input->jump);
+      score_stomp(game, SCORE_STOMP, ex, e->y);
+      /* The coin it was hiding pops out above where it was beaten. */
+      add_entity(game, ENT_COIN, tile_of(ex), tile_of(e->y) - 1);
+    } else {
+      if (e->index == MIMIC_HIDING) {
+        e->index = MIMIC_AWAKE;
+        e->timer = MIMIC_REST;
+        e->dir = p->x + PW / 2 < ex ? -1 : 1;
+        emit(game, EVENT_BITE, ex, ey);
+      }
+      hurt(game, ex);
+    }
+    break;
+  case ENT_CRAWLER:
+    hurt(game, ex);
+    break;
   case ENT_WALKER:
   case ENT_HOPPER:
   case ENT_BAT:
@@ -1867,6 +2265,8 @@ static void touch_entity(Game *game, Entity *e, float prev_bottom, bool falling,
   case ENT_RED_WALKER:
   case ENT_GHOST:
   case ENT_PUMPKIN:
+  case ENT_DIVER:
+  case ENT_FISH:
     if (falling && prev_bottom <= e->y + 6) {
       e->dying = true;
       e->timer = DYING_TIME;

@@ -223,6 +223,9 @@ static bool spawn_for_char(char c, SpawnType *out) {
       {'G', SPAWN_GHOST},       {'J', SPAWN_PUMPKIN},
       {'F', SPAWN_FLAME},       {'v', SPAWN_ICICLE},
       {'E', SPAWN_SECRET_DOOR}, {'K', SPAWN_BOSS},
+      {'d', SPAWN_DIVER},       {'p', SPAWN_FISH},
+      {'a', SPAWN_CRAWLER},     {'s', SPAWN_SNOWBALL},
+      {'Q', SPAWN_MIMIC},
   };
 
   for (size_t i = 0; i < sizeof(MAP) / sizeof(MAP[0]); i++) {
@@ -503,7 +506,9 @@ static char tile_char(Tile tile) {
 }
 
 static char spawn_char(SpawnType type) {
-  static const char CHARS[] = "o$+kfScDwxbgMV*ChWluTRGJFvEK";
+  static const char CHARS[] = "o$+kfScDwxbgMV*ChWluTRGJFvEKdpasQ";
+  _Static_assert(sizeof(CHARS) - 1 == (size_t)SPAWN_MIMIC + 1,
+                 "every spawn type needs its map character here");
   return (int)type >= 0 && (size_t)type < sizeof(CHARS) - 1 ? CHARS[type] : ' ';
 }
 

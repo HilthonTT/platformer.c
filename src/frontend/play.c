@@ -248,6 +248,15 @@ static void handle_event(App *app, const GameEvent *e) {
     assets_play(a, SFX_CACKLE);
     spawn_particles(ps, e->x, e->y, 6, (Color){255, 170, 60, 255}, 40, 20, 0);
     break;
+  case EVENT_DIVE:
+    assets_play_pitched(a, SFX_CACKLE, 1.5f);
+    spawn_particles(ps, e->x, e->y, 4, (Color){150, 186, 236, 255}, 30, 0, 60);
+    break;
+  case EVENT_BITE:
+    assets_play_pitched(a, SFX_CACKLE, 0.7f);
+    spawn_particles(ps, e->x, e->y, 8, (Color){230, 80, 110, 255}, 50, 0, 0);
+    popup_text(ps, e->x, e->y - 6, "Chomp!");
+    break;
   case EVENT_FLAME:
     assets_play(a, SFX_FLAME);
     spawn_particles(ps, e->x, e->y - 20, 8, (Color){255, 170, 60, 255}, 50, 60,
@@ -890,6 +899,10 @@ static int coin_total(const Level *level) {
     for (int x = 0; x < level->width; x++) {
       total += level->tiles[y][x] == TILE_BOX;
     }
+  }
+  /* And the one each mimic lets out when it is beaten. */
+  for (int i = 0; i < level->spawn_count; i++) {
+    total += level->spawns[i].type == SPAWN_MIMIC;
   }
   return total;
 }

@@ -7,6 +7,14 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 
 ### Added
 
+- Five new enemies. Diver birds (`d`) hover, cry out when you pass below,
+  and swoop at where you stood. Fish (`p`) leap out of the water now and
+  then. Wall crawlers (`a`) creep round floors, walls and ceilings and
+  cannot be stomped. Snowballs (`s`) grow and speed up as they roll; a big
+  one shrinks back when stomped. Mimics (`Q`) pose as coin boxes, bite when
+  bumped and hop after you; stomping one lets out its coin.
+  The editor has them all.
+
 - Switch blocks: red blocks (`[`) start solid and blue blocks (`]`) start
   open. A lever swaps them for good each time you touch it, and a button
   swaps them for five seconds, ticking as the time runs out, so you have

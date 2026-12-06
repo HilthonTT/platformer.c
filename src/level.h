@@ -31,6 +31,11 @@
      %  fake wall: looks like ground, but the player walks through it
      E  secret exit: a hidden door that also unlocks a bonus level
      K  boss: the Stone King, who guards the level
+     d  diver bird: hovers, then swoops at the player below it
+     p  fish: leaps out of the water now and then
+     a  wall crawler: creeps around walls, floors and ceilings
+     s  snowball: rolls along, growing; a big one takes two stomps
+     Q  mimic: looks like a coin box, and bites
      space or .  empty
 
    par, optional, is the time in seconds a finish earns a gold medal in.
@@ -132,6 +137,11 @@ typedef enum {
   SPAWN_ICICLE,
   SPAWN_SECRET_DOOR,
   SPAWN_BOSS,
+  SPAWN_DIVER,
+  SPAWN_FISH,
+  SPAWN_CRAWLER,
+  SPAWN_SNOWBALL,
+  SPAWN_MIMIC,
 } SpawnType;
 
 typedef struct {

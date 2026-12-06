@@ -9,7 +9,7 @@ static Level level;
 static Game game;
 /* One bit per EventType seen since the last load or run. */
 static uint64_t seen;
-_Static_assert(EVENT_CLANK < 64, "too many event types for seen");
+_Static_assert(EVENT_BITE < 64, "too many event types for seen");
 
 static const GameInput NONE = {0};
 static const GameInput RIGHT = {.right = true};
@@ -1148,6 +1148,189 @@ static void test_boss_starts_over_when_the_player_dies(void) {
   EXPECT_EQ(game.boss, -1);
 }
 
+static void test_diver_swoops_at_the_player_below_and_flies_home(void) {
+  /* Too far to the side, it only hovers. */
+  load("---\n"
+       "          d\n"
+       "           \n"
+       "           \n"
+       "P         D\n"
+       "###########\n");
+  run(NONE, 120);
+  EXPECT(!saw(EVENT_DIVE));
+
+  load("---\n"
+       "   d         \n"
+       "             \n"
+       "             \n"
+       "P           D\n"
+       "#############\n");
+  Entity *diver = first_of(ENT_DIVER);
+  float home_y = diver->home_y;
+  run(NONE, 30);
+  EXPECT(saw(EVENT_DIVE));
+  EXPECT(game.player.hp == GAME_MAX_HP);
+  for (int i = 0; i < 240 && game.player.hp == GAME_MAX_HP; i++) {
+    run(NONE, 1);
+  }
+  EXPECT(game.player.hp < GAME_MAX_HP);
+  /* Out of its sight, so it flies home rather than being come down on or
+     swooping again. */
+  game.player.x = 10 * TILE_SIZE;
+  bool home = false;
+  for (int i = 0; i < 600 && !home; i++) {
+    run(NONE, 1);
+    home = diver->index == 0 && fabsf(diver->y - home_y) < 3;
+  }
+  EXPECT(home);
+}
+
+static void test_fish_leaps_out_of_the_water_and_back(void) {
+  load("---\n"
+       "P      D\n"
+       "###  ###\n"
+       "###~p###\n"
+       "########\n");
+  EXPECT(game_tile(&game, 4, 2) == TILE_WATER);
+  Entity *fish = first_of(ENT_FISH);
+  float lowest_top = fish->y;
+  bool came_back = false;
+  for (int i = 0; i < 600; i++) {
+    run(NONE, 1);
+    lowest_top = fminf(lowest_top, fish->y);
+    came_back = came_back || (lowest_top < TILE_SIZE && fish->index == 0);
+  }
+  /* Up out of the pit, above the ground's top. */
+  EXPECT(lowest_top < TILE_SIZE);
+  EXPECT(came_back);
+  EXPECT(saw(EVENT_SPLASH));
+}
+
+static void test_crawler_goes_all_the_way_round_a_block(void) {
+  load("---\n"
+       "P         D\n"
+       "           \n"
+       "    a      \n"
+       "    ##     \n"
+       "    ##     \n"
+       "           \n"
+       "###########\n");
+  Entity *crawler = first_of(ENT_CRAWLER);
+  game.player.invulnerable = 1000;
+  bool under = false;
+  bool left = false;
+  bool right = false;
+  bool on_top_again = false;
+  bool inside = false;
+  for (int i = 0; i < 12 * 120; i++) {
+    run(NONE, 1);
+    float cx = crawler->x + crawler->w / 2;
+    float cy = crawler->y + crawler->h / 2;
+    int tx = (int)floorf(cx / TILE_SIZE);
+    int ty = (int)floorf(cy / TILE_SIZE);
+    inside = inside || tile_is_solid(game_tile(&game, tx, ty));
+    under = under || ty == 5;
+    left = left || tx == 3;
+    right = right || tx == 6;
+    on_top_again = on_top_again || (under && left && right && ty == 2);
+    /* It clings all the way round, never dropping to the floor. */
+    inside = inside || ty > 5 || tx < 3 || tx > 6;
+  }
+  EXPECT(crawler->alive);
+  EXPECT(!inside);
+  EXPECT(under && left && right);
+  EXPECT(on_top_again);
+}
+
+static void test_crawler_cannot_be_stomped(void) {
+  load("---\n"
+       " P  \n"
+       "    \n"
+       " a D\n"
+       "####\n");
+  run(NONE, 60);
+  EXPECT(game.player.hp < GAME_MAX_HP);
+  EXPECT(!saw(EVENT_STOMP));
+  EXPECT(first_of(ENT_CRAWLER)->alive);
+}
+
+/* Puts the player just above e, coming down onto it. */
+static void drop_onto(const Entity *e) {
+  game.player.x = e->x + e->w / 2 - (float)PLAYER_WIDTH / 2;
+  game.player.y = e->y - (float)PLAYER_HEIGHT - 1;
+  game.player.vy = 100;
+  game.player.on_ground = false;
+}
+
+static void test_snowball_grows_and_a_big_one_takes_two_stomps(void) {
+  load("---\n"
+       "              \n"
+       "s       P    D\n"
+       "##############\n");
+  Entity *ball = first_of(ENT_SNOWBALL);
+  game.player.invulnerable = 1000;
+  float small = ball->w;
+  run(NONE, 5 * 120);
+  EXPECT(ball->w > small + 7);
+  EXPECT(fabsf(ball->y + ball->h - 2 * TILE_SIZE) < 0.5f);
+
+  drop_onto(ball);
+  run(NONE, 3);
+  EXPECT(saw(EVENT_STOMP));
+  EXPECT(ball->alive && !ball->dying);
+  EXPECT(ball->w == small);
+
+  run(NONE, 40);
+  drop_onto(ball);
+  run(NONE, 3);
+  EXPECT(ball->dying);
+}
+
+static void test_mimic_bites_from_below_then_hops_after_the_player(void) {
+  load("---\n"
+       "         \n"
+       "   Q     \n"
+       "         \n"
+       "P       D\n"
+       "#########\n");
+  Entity *mimic = first_of(ENT_MIMIC);
+  float x = mimic->x;
+  float y = mimic->y;
+  run(NONE, 120);
+  /* Hiding, it hangs in the air like a box. */
+  EXPECT(mimic->x == x && mimic->y == y);
+
+  game.player.x = mimic->x + 2;
+  run(JUMP, 40);
+  EXPECT(saw(EVENT_BITE));
+  EXPECT(game.player.hp < GAME_MAX_HP);
+  EXPECT(mimic->index == 1);
+
+  /* Awake, it comes down and hops toward the player at the far end. */
+  game.player.invulnerable = 1000;
+  game.player.x = 7 * TILE_SIZE;
+  run(NONE, 4 * 120);
+  EXPECT(mimic->y > y + TILE_SIZE);
+  EXPECT(mimic->x > x + TILE_SIZE);
+}
+
+static void test_stomping_a_mimic_lets_out_its_coin(void) {
+  load("---\n"
+       "         \n"
+       "   Q     \n"
+       "         \n"
+       "P       D\n"
+       "#########\n");
+  Entity *mimic = first_of(ENT_MIMIC);
+  int before = game.entity_count;
+  drop_onto(mimic);
+  run(NONE, 3);
+  EXPECT(mimic->dying);
+  EXPECT(game.player.hp == GAME_MAX_HP);
+  EXPECT(game.entity_count == before + 1);
+  EXPECT(game.entities[before].type == ENT_COIN);
+}
+
 int main(void) {
   RUN_TEST(test_falls_and_lands);
   RUN_TEST(test_walks_until_a_wall);
@@ -1203,6 +1386,13 @@ int main(void) {
   RUN_TEST(test_shockwave_hurts_unless_jumped);
   RUN_TEST(test_boss_takes_stomps_only_while_dazed);
   RUN_TEST(test_boss_starts_over_when_the_player_dies);
+  RUN_TEST(test_diver_swoops_at_the_player_below_and_flies_home);
+  RUN_TEST(test_fish_leaps_out_of_the_water_and_back);
+  RUN_TEST(test_crawler_goes_all_the_way_round_a_block);
+  RUN_TEST(test_crawler_cannot_be_stomped);
+  RUN_TEST(test_snowball_grows_and_a_big_one_takes_two_stomps);
+  RUN_TEST(test_mimic_bites_from_below_then_hops_after_the_player);
+  RUN_TEST(test_stomping_a_mimic_lets_out_its_coin);
 
   return TEST_REPORT();
 }
