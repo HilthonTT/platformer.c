@@ -1198,10 +1198,11 @@ static void test_fish_leaps_out_of_the_water_and_back(void) {
   for (int i = 0; i < 600; i++) {
     run(NONE, 1);
     lowest_top = fminf(lowest_top, fish->y);
-    came_back = came_back || (lowest_top < TILE_SIZE && fish->index == 0);
+    came_back =
+        came_back || (lowest_top < (float)TILE_SIZE && fish->index == 0);
   }
   /* Up out of the pit, above the ground's top. */
-  EXPECT(lowest_top < TILE_SIZE);
+  EXPECT(lowest_top < (float)TILE_SIZE);
   EXPECT(came_back);
   EXPECT(saw(EVENT_SPLASH));
 }
@@ -1226,8 +1227,8 @@ static void test_crawler_goes_all_the_way_round_a_block(void) {
     run(NONE, 1);
     float cx = crawler->x + crawler->w / 2;
     float cy = crawler->y + crawler->h / 2;
-    int tx = (int)floorf(cx / TILE_SIZE);
-    int ty = (int)floorf(cy / TILE_SIZE);
+    int tx = (int)floorf(cx / (float)TILE_SIZE);
+    int ty = (int)floorf(cy / (float)TILE_SIZE);
     inside = inside || tile_is_solid(game_tile(&game, tx, ty));
     under = under || ty == 5;
     left = left || tx == 3;
@@ -1310,8 +1311,8 @@ static void test_mimic_bites_from_below_then_hops_after_the_player(void) {
   game.player.invulnerable = 1000;
   game.player.x = 7 * TILE_SIZE;
   run(NONE, 4 * 120);
-  EXPECT(mimic->y > y + TILE_SIZE);
-  EXPECT(mimic->x > x + TILE_SIZE);
+  EXPECT(mimic->y > y + (float)TILE_SIZE);
+  EXPECT(mimic->x > x + (float)TILE_SIZE);
 }
 
 static void test_stomping_a_mimic_lets_out_its_coin(void) {
