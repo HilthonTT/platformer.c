@@ -5,6 +5,8 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-10
+
 ### Added
 
 - Five new enemies. Diver birds (`d`) hover, cry out when you pass below,
@@ -22,7 +24,6 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 - Enemy pages on the website: an index of every enemy and a page for each,
   with a clip of it drawn by the game, what it does and how to beat it.
   `make enemy-pages` writes them.
-
 - Switch blocks: red blocks (`[`) start solid and blue blocks (`]`) start
   open. A lever swaps them for good each time you touch it, and a button
   swaps them for five seconds, ticking as the time runs out, so you have
@@ -45,7 +46,6 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
   die.
 - Two new levels: Switchback, a factory built around levers, buttons and
   switch blocks, and King's Hall, where the Stone King guards the way out.
-
 - Wall slides and wall jumps: hold toward a wall while falling to slide
   down it, and jump to push off. Wall jumps alternate between walls until
   you land, so shafts can be climbed but a single wall cannot.
@@ -85,20 +85,6 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
   website serves it at `/play/`. Settings, progress, ghosts and your own
   levels are kept in the browser's storage, and level files can be dropped
   on the page or pasted with Ctrl+V.
-- Undo and redo in the level editor: Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z.
-  A paint stroke, a resize or a theme change is one step.
-- Every level has a back layer of scenery behind the map: hills and
-  mesas, trees, waterfalls, castle towers, factory gantries and pipes, and
-  props from the farm, food and industrial sets. The sky has a nearer row
-  of hills and drifting clouds, ground has depth shading, and blocks join
-  into framed walls.
-- New enemies: the big walker takes two stomps, the hopper bounces along,
-  and the crusher drops on you when you pass below.
-- Heart boxes, mushroom caps to stand on, levers and buttons.
-- The back layer in level files (after a second `---`) and in the editor:
-  Tab switches layers, and each theme has its own props to place.
-- The HUD and the level-complete screen use pixel digits, and the heart
-  just lost flickers at half.
 - `make level-tours` records a GIF of every built-in level, from start to
   door, into `docs/levels/`. The README shows them under Levels.
 
@@ -129,6 +115,28 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
   camera positions.
 - Stomping one enemy no longer counts another one under your feet in the
   same moment as a hit from the side.
+
+## [1.1.0] - 2026-12-01
+
+### Added
+
+- Undo and redo in the level editor: Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z.
+  A paint stroke, a resize or a theme change is one step.
+- Every level has a back layer of scenery behind the map: hills and
+  mesas, trees, waterfalls, castle towers, factory gantries and pipes, and
+  props from the farm, food and industrial sets. The sky has a nearer row
+  of hills and drifting clouds, ground has depth shading, and blocks join
+  into framed walls.
+- New enemies: the big walker takes two stomps, the hopper bounces along,
+  and the crusher drops on you when you pass below.
+- Heart boxes, mushroom caps to stand on, levers and buttons.
+- The back layer in level files (after a second `---`) and in the editor:
+  Tab switches layers, and each theme has its own props to place.
+- The HUD and the level-complete screen use pixel digits, and the heart
+  just lost flickers at half.
+
+### Fixed
+
 - Saved progress for the built-in levels no longer depends on their exact
   text, so a later update to a level keeps your records and does not lock
   the levels after it. Progress from 1.0.0 carries over.
@@ -173,4 +181,7 @@ The first release.
 - Background music and sound effects.
 - Prebuilt binaries for Windows, Linux and macOS, built by GitHub Actions.
 
+[Unreleased]: https://github.com/HilthonTT/platformer.c/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/HilthonTT/platformer.c/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/HilthonTT/platformer.c/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/HilthonTT/platformer.c/releases/tag/v1.0.0
