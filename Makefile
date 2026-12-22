@@ -315,7 +315,7 @@ distclean:
 	rm -rf build
 
 help:
-	@echo "Targets: all run test web media social-preview level-tours site raylib format format-check tidy install uninstall clean distclean help"
+	@echo "Targets: all run test web media social-preview level-tours enemy-pages site raylib format format-check tidy install uninstall clean distclean help"
 	@echo "Variables: BUILD=debug|release|sanitize CC=<compiler> WERROR=1 PREFIX=<path> CAPTURE=1"
 
 -include $(DEPS)

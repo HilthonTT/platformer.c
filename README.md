@@ -36,7 +36,7 @@ A 2D pixel-art platformer written in C11 with [raylib](https://www.raylib.com/).
 Each level from start to door, recorded with `make level-tours` (see [Screenshots and GIFs](#screenshots-and-gifs)). Spoilers: they show the way through.
 
 <details>
-<summary>Show all 13 levels</summary>
+<summary>Show all 15 levels and the bonus level</summary>
 
 | 1. First Steps (grassland) | 2. Dune Hop (desert) |
 | --- | --- |
@@ -62,11 +62,13 @@ Each level from start to door, recorded with `make level-tours` (see [Screenshot
 | --- | --- |
 | ![Furnace Works](docs/levels/11-furnace-works.gif) | ![Shadow Spire](docs/levels/12-shadow-spire.gif) |
 
-| 13. Chimney Rise (factory) |  |
+| 13. Chimney Rise (factory) | 14. Switchback (factory) |
 | --- | --- |
-| ![Chimney Rise](docs/levels/13-chimney-rise.gif) |  |
+| ![Chimney Rise](docs/levels/13-chimney-rise.gif) | ![Switchback](docs/levels/14-switchback.gif) |
 
-Levels 14 (Switchback) and 15 (King's Hall) and the bonus level, Candy Vault, are not recorded yet.
+| 15. King's Hall (castle) | Bonus: Candy Vault (candy) |
+| --- | --- |
+| ![King's Hall](docs/levels/15-kings-hall.gif) | ![Candy Vault](docs/levels/bonus-candy-vault.gif) |
 
 </details>
 
@@ -120,13 +122,13 @@ Reach the door at the end of each level. Finishing a level unlocks the next one.
 | Keyboard                   | Gamepad          | Action                                  |
 | -------------------------- | ---------------- | --------------------------------------- |
 | arrows / `A` `D`           | d-pad / stick    | run                                     |
-| `Space` / `Z` / `J` / `K`  | A                | jump (hold to jump higher), wall jump, swim |
+| `Space` / `Z`              | A                | jump (hold to jump higher), wall jump, swim |
 | up / down, `W` / `S`       | d-pad / stick    | climb ladders (jump to get off); down drops through ledges |
 | `Esc` / `P`                | Start            | pause                                   |
-| `R`                        | Back             | restart the level                       |
+| `R`                        | Back             | restart the level, also from the pause and results screens |
 | `F11` / `Alt+Enter`        |                  | toggle fullscreen                       |
 
-Menus work with the mouse, the arrow keys and `Enter`, or a gamepad.
+The controls can be changed under Settings. Menus work with the mouse, the arrow keys and `Enter`, or a gamepad. The game pauses when its window loses focus.
 
 Progress and settings are saved in `~/.local/share/platformer` on Linux (or `$XDG_DATA_HOME/platformer`), `~/Library/Application Support/platformer` on macOS, and `%APPDATA%\platformer` on Windows.
 
