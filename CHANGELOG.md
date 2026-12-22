@@ -23,6 +23,8 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
   long ghosts load faster.
 - Level files saved with a byte order mark, as some Windows editors do,
   are read instead of being turned away with "unknown header key".
+- A quick tap of jump while the game holds still on a stomp or a hit is no
+  longer lost.
 
 ## [1.2.0] - 2026-12-10
 

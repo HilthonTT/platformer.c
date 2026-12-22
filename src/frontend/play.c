@@ -498,6 +498,7 @@ bool play_start(App *app, int index) {
   app->game.player.jump_held = true;
 
   memset(&app->play, 0, sizeof(app->play));
+  app->play.jump_down = true;
   app_load_ghost(app);
   ghost_clear(&app->ghost_run);
   app->play.ghost_shown = app->settings.ghost && app->ghost_best.count > 0;
@@ -673,6 +674,9 @@ void play_update(App *app) {
   float dt = app->dt;
 
   if (ps->overlay != OVERLAY_NONE) {
+    /* A key pressed in a menu is not a press for the game. */
+    ps->jump_down = true;
+    ps->jump_queued = false;
     update_overlay(app);
     if (app->screen != SCREEN_PLAY) {
       return;
@@ -692,6 +696,10 @@ void play_update(App *app) {
   if (ps->overlay != OVERLAY_PAUSE) {
     GameInput input =
         ps->overlay == OVERLAY_NONE ? input_game() : (GameInput){0};
+    /* The game finds presses itself, but only sees the frames it steps: a
+       quick tap during a freeze would be over before it looked. */
+    ps->jump_queued = ps->jump_queued || (input.jump && !ps->jump_down);
+    ps->jump_down = input.jump;
     /* A freeze holds the game, and its clock, still; effects play on. */
     if (ps->freeze > 0) {
       ps->freeze -= dt;
@@ -701,7 +709,13 @@ void play_update(App *app) {
     int steps = 0;
     while (ps->accumulator >= GAME_DT && steps < MAX_STEPS) {
       float walked = app->game.player.walk_time;
-      game_step(&app->game, &input);
+      GameInput now = input;
+      if (ps->jump_queued) {
+        now.jump = true;
+        app->game.player.jump_held = false;
+        ps->jump_queued = false;
+      }
+      game_step(&app->game, &now);
       ghost_record(&app->ghost_run, &app->game);
       float walking = app->game.player.walk_time;
       if (walking > 0 &&

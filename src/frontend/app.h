@@ -71,6 +71,10 @@ typedef struct {
   float accumulator;
   /* Seconds the game holds still after a stomp or a hit, so it lands. */
   float freeze;
+  /* Whether jump was held last frame, and a press the game has not seen
+     yet because it was holding still. */
+  bool jump_down;
+  bool jump_queued;
   Overlay overlay;
   int cursor;
   /* Seconds the level title stays on screen. */
