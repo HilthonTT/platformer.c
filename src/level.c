@@ -300,6 +300,10 @@ static bool parse(Level *level, const char *text, const char **err,
   snprintf(level->title, sizeof(level->title), "Untitled");
 
   const char *p = text;
+  /* Windows editors may start a file with a UTF-8 byte order mark. */
+  if (strncmp(p, "\xEF\xBB\xBF", 3) == 0) {
+    p += 3;
+  }
   bool in_map = false;
   int len;
 

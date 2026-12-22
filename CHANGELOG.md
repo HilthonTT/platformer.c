@@ -16,6 +16,8 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 - Flame jets and breaking shots far off the screen are no longer heard.
 - A damaged line in a ghost file no longer garbles the line after it, and
   long ghosts load faster.
+- Level files saved with a byte order mark, as some Windows editors do,
+  are read instead of being turned away with "unknown header key".
 
 ## [1.2.0] - 2026-12-10
 

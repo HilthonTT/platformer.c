@@ -242,12 +242,26 @@ static void test_object_chars_match_the_parser(void) {
   EXPECT(!level_char_is_object('\0'));
 }
 
+/* Windows editors may put a byte order mark at the start of a file. */
+static void test_skips_a_byte_order_mark(void) {
+  const char *err = "";
+  EXPECT(level_parse(&level,
+                     "\xEF\xBB\xBF"
+                     "title: Marked\n"
+                     "---\n"
+                     "P D\n"
+                     "###\n",
+                     &err));
+  EXPECT(strcmp(level.title, "Marked") == 0);
+}
+
 int main(void) {
   RUN_TEST(test_objects_in_fake_walls_stay_hidden);
   RUN_TEST(test_switches_secrets_and_the_boss);
   RUN_TEST(test_parses_header_and_map);
   RUN_TEST(test_outside_the_map);
   RUN_TEST(test_ragged_rows_and_crlf);
+  RUN_TEST(test_skips_a_byte_order_mark);
   RUN_TEST(test_objects_in_water_stay_wet);
   RUN_TEST(test_rejects_bad_levels);
   RUN_TEST(test_theme_names_round_trip);
