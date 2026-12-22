@@ -14,6 +14,8 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
   way out: leaping into a pit, it starts over at home, and it drops its
   key even in a level that is full of objects.
 - Flame jets and breaking shots far off the screen are no longer heard.
+- A damaged line in a ghost file no longer garbles the line after it, and
+  long ghosts load faster.
 
 ## [1.2.0] - 2026-12-10
 

@@ -81,11 +81,20 @@ bool ghost_parse(Ghost *ghost, const char *text) {
   const char *line = strchr(text, '\n');
   while (line != NULL && ghost->count < GHOST_MAX_FRAMES) {
     line++;
+    /* One line at a time: a short line cannot read into the next, and
+       sscanf does not measure the whole rest of the text for each. */
+    char buf[64];
+    size_t len = strcspn(line, "\n");
+    if (len >= sizeof(buf)) {
+      len = sizeof(buf) - 1;
+    }
+    memcpy(buf, line, len);
+    buf[len] = '\0';
 
     int x;
     int y;
     unsigned flags;
-    if (sscanf(line, "%d %d %u", &x, &y, &flags) == 3 && x >= INT16_MIN &&
+    if (sscanf(buf, "%d %d %u", &x, &y, &flags) == 3 && x >= INT16_MIN &&
         x <= INT16_MAX && y >= INT16_MIN && y <= INT16_MAX && flags <= 0xff) {
       ghost->frames[ghost->count++] =
           (GhostFrame){(int16_t)x, (int16_t)y, (uint8_t)flags};

@@ -90,11 +90,21 @@ static void test_round_trip(void) {
   EXPECT(!ghost_format(&ghost, small, sizeof(small)));
 }
 
+/* A damaged line is left out by itself, and does not take numbers from the
+   next. */
+static void test_skips_malformed_lines(void) {
+  EXPECT(ghost_parse(&copy, "platformer ghost 1\r\n1 2 3\r\n5\n7 8 1\n"));
+  EXPECT_EQ(copy.count, 2);
+  EXPECT_EQ(copy.frames[1].x, 7);
+  EXPECT_EQ(copy.frames[1].y, 8);
+}
+
 int main(void) {
   RUN_TEST(test_records_at_a_steady_rate);
   RUN_TEST(test_playback_follows_the_path);
   RUN_TEST(test_pauses_while_dead);
   RUN_TEST(test_round_trip);
+  RUN_TEST(test_skips_malformed_lines);
 
   return TEST_REPORT();
 }
