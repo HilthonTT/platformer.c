@@ -1192,6 +1192,43 @@ static void test_boss_starts_over_when_the_player_dies(void) {
   EXPECT_EQ(game.boss, -1);
 }
 
+/* Leaping at a player across a pit, the boss can fall out of the map. It
+   has the key to the way on, so it must come back. */
+static void test_boss_comes_back_from_a_pit(void) {
+  load("---\n"
+       "\n\n\n\n\n\n\n"
+       "#   K         P  D #\n"
+       "#######       ######\n");
+  Entity *boss = require_entity(ENT_BOSS);
+  float bottom = (float)(game.level.height * TILE_SIZE);
+  for (int i = 0; i < 3000 && boss->y < bottom; i++) {
+    run(NONE, 1);
+  }
+  EXPECT(boss->y >= bottom);
+  run(NONE, 60);
+  EXPECT(boss->alive);
+  EXPECT_EQ(boss->x, boss->home_x);
+  EXPECT_EQ(boss->hp, GAME_BOSS_HP);
+}
+
+/* In a level with as many objects as fit, the key takes the place of one
+   that is spent. */
+static void test_boss_drops_its_key_in_a_full_level(void) {
+  load(BOSS_ARENA);
+  Entity *boss = require_entity(ENT_BOSS);
+  while (game.entity_count < GAME_MAX_ENTITIES) {
+    game.entities[game.entity_count++] = (Entity){.type = ENT_COIN};
+  }
+  boss->hp = 1;
+  game.player.x = 7 * TILE_SIZE;
+  run(NONE, 2);
+  EXPECT(run_until_boss(boss, 4, 900));
+  drop_on_boss(boss);
+  run(NONE, 12);
+  EXPECT(boss->dying);
+  EXPECT(find_entity(ENT_KEY) != NULL);
+}
+
 static void test_diver_swoops_at_the_player_below_and_flies_home(void) {
   /* Too far to the side, it only hovers. */
   load("---\n"
@@ -1433,6 +1470,8 @@ int main(void) {
   RUN_TEST(test_shockwave_hurts_unless_jumped);
   RUN_TEST(test_boss_takes_stomps_only_while_dazed);
   RUN_TEST(test_boss_starts_over_when_the_player_dies);
+  RUN_TEST(test_boss_comes_back_from_a_pit);
+  RUN_TEST(test_boss_drops_its_key_in_a_full_level);
   RUN_TEST(test_diver_swoops_at_the_player_below_and_flies_home);
   RUN_TEST(test_fish_leaps_out_of_the_water_and_back);
   RUN_TEST(test_crawler_goes_all_the_way_round_a_block);

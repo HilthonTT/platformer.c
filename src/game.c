@@ -279,8 +279,24 @@ static bool box_hits_tiles(const Game *game, float x, float y, float w, float h,
   return false;
 }
 
+/* Room for one more entity: a new slot or, when all are taken, that of one
+   that is spent. NULL if there is none. A boss's slot is left alone, as
+   game->boss may still point at it. */
+static Entity *new_slot(Game *game) {
+  if (game->entity_count < GAME_MAX_ENTITIES) {
+    return &game->entities[game->entity_count++];
+  }
+  for (int i = 0; i < game->entity_count; i++) {
+    if (!game->entities[i].alive && game->entities[i].type != ENT_BOSS) {
+      return &game->entities[i];
+    }
+  }
+  return NULL;
+}
+
 static void spawn_entity(Game *game, const Spawn *spawn, int *gem_slot) {
-  if (game->entity_count >= GAME_MAX_ENTITIES) {
+  Entity *slot = new_slot(game);
+  if (slot == NULL) {
     return;
   }
 
@@ -416,7 +432,7 @@ static void spawn_entity(Game *game, const Spawn *spawn, int *gem_slot) {
 
   e.home_x = e.x;
   e.home_y = e.y;
-  game->entities[game->entity_count++] = e;
+  *slot = e;
 }
 
 static void place_player(Game *game) {
@@ -519,9 +535,6 @@ static void move_player_x(Game *game, float dx) {
 }
 
 static void add_entity(Game *game, EntityType type, int tx, int ty) {
-  if (game->entity_count >= GAME_MAX_ENTITIES) {
-    return;
-  }
   Spawn spawn = {.type = (SpawnType)type, .x = tx, .y = ty};
   int gem_slot = 0;
   spawn_entity(game, &spawn, &gem_slot);
@@ -1100,18 +1113,15 @@ static void update_crusher(Game *game, Entity *e) {
 }
 
 /* A free entity slot for something made during play, such as a shot:
-   reuses a spent one of the same type if there is one, so a level's
-   turrets can fire forever. NULL if there is no room. */
+   reuses a spent one of the same type first, so a level's turrets can fire
+   forever. NULL if there is no room. */
 static Entity *free_slot(Game *game, EntityType type) {
   for (int i = 0; i < game->entity_count; i++) {
     if (game->entities[i].type == type && !game->entities[i].alive) {
       return &game->entities[i];
     }
   }
-  if (game->entity_count >= GAME_MAX_ENTITIES) {
-    return NULL;
-  }
-  return &game->entities[game->entity_count++];
+  return new_slot(game);
 }
 
 /* Fires a shot from turret t. */
@@ -1655,22 +1665,28 @@ static void update_mimic(Game *game, Entity *e) {
   e->timer = MIMIC_REST + 2.0f * MIMIC_HOP / GRAVITY;
 }
 
-/* Puts the boss back as it was, for a player who died fighting it, and
-   clears its shockwaves. */
+/* Puts a boss back home, asleep, as it was. */
+static void reset_boss(Entity *e) {
+  e->alive = true;
+  e->x = e->home_x;
+  e->y = e->home_y;
+  e->vx = 0;
+  e->vy = 0;
+  e->hp = GAME_BOSS_HP;
+  e->index = BOSS_ASLEEP;
+  e->timer = 0;
+  e->dir = -1;
+}
+
+/* Has the bosses start over, for a player who died fighting, and clears
+   their shockwaves. */
 static void reset_bosses(Game *game) {
   for (int i = 0; i < game->entity_count; i++) {
     Entity *e = &game->entities[i];
     if (e->type == ENT_WAVE) {
       e->alive = false;
     } else if (e->type == ENT_BOSS && e->alive && !e->dying) {
-      e->x = e->home_x;
-      e->y = e->home_y;
-      e->vx = 0;
-      e->vy = 0;
-      e->hp = GAME_BOSS_HP;
-      e->index = BOSS_ASLEEP;
-      e->timer = 0;
-      e->dir = -1;
+      reset_boss(e);
     }
   }
   game->boss = -1;
@@ -1856,6 +1872,11 @@ static void update_entities(Game *game) {
       break;
     case ENT_BOSS:
       update_boss(game, e, i);
+      if (!e->alive) {
+        /* It leapt into a pit. It has the key, so it starts over. */
+        reset_boss(e);
+        game->boss = -1;
+      }
       break;
     case ENT_RED_WALKER:
       update_red_walker(game, e);

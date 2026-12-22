@@ -10,6 +10,9 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 - Jumping off a ladder works while up is held, instead of grabbing the
   ladder again at once. The same press no longer also pushes off a wall
   beside the ladder.
+- The Stone King's key can no longer be lost, which left a level with no
+  way out: leaping into a pit, it starts over at home, and it drops its
+  key even in a level that is full of objects.
 
 ## [1.2.0] - 2026-12-10
 
