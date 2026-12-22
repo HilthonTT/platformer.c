@@ -883,6 +883,20 @@ static void test_flame_jet_cycles(void) {
   EXPECT(saw(EVENT_HURT));
 }
 
+static void test_far_flame_jets_are_not_heard(void) {
+  load("---\n"
+       "P                             F   D\n"
+       "###################################\n");
+  Entity *flame = first_of(ENT_FLAME);
+  bool lit = false;
+  for (int i = 0; i < 600; i++) {
+    run(NONE, 1);
+    lit = lit || flame->index == 2;
+  }
+  EXPECT(lit);
+  EXPECT(!saw(EVENT_FLAME));
+}
+
 static void test_icicle_falls_breaks_and_grows_back(void) {
   load("---\n"
        "#########\n"
@@ -1457,6 +1471,7 @@ int main(void) {
   RUN_TEST(test_ghost_hides_while_watched);
   RUN_TEST(test_pumpkin_wakes_and_rolls_off_ledges);
   RUN_TEST(test_flame_jet_cycles);
+  RUN_TEST(test_far_flame_jets_are_not_heard);
   RUN_TEST(test_icicle_falls_breaks_and_grows_back);
   RUN_TEST(test_unlit_flame_jet_is_harmless);
   RUN_TEST(test_crusher_under_a_ceiling_falls);

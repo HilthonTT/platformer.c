@@ -112,7 +112,7 @@ static const float DIVER_REST = 1.2f;
 static const float FISH_REST = 1.6f;
 static const float FISH_JUMP = 370.0f;
 /* Events from farther away than this are not reported, so a level's
-   fish do not all splash in the player's ears. */
+   fish and flame jets do not all sound in the player's ears. */
 static const float HEAR_RANGE = 14.0f * (float)TILE_SIZE;
 static const float CRAWLER_SPEED = 32.0f;
 /* A snowball grows from SNOW_MIN to SNOW_MAX pixels across at SNOW_GROW a
@@ -1270,6 +1270,12 @@ static void update_pumpkin(Game *game, Entity *e) {
   }
 }
 
+/* Whether the player is near enough to hear something at (x, y). */
+static bool in_earshot(const Game *game, float x, float y) {
+  const Player *p = &game->player;
+  return fabsf(p->x - x) < HEAR_RANGE && fabsf(p->y - y) < HEAR_RANGE;
+}
+
 static void update_flame(Game *game, Entity *e) {
   if (e->timer <= 0) {
     if (e->index == FLAME_OFF) {
@@ -1278,7 +1284,11 @@ static void update_flame(Game *game, Entity *e) {
     } else if (e->index == FLAME_WARN) {
       e->index = FLAME_ON;
       e->timer = GAME_FLAME_ON;
-      emit(game, EVENT_FLAME, e->x + e->w / 2, (float)e->ty * T + T);
+      float cx = e->x + e->w / 2;
+      float floor_y = (float)e->ty * T + T;
+      if (in_earshot(game, cx, floor_y)) {
+        emit(game, EVENT_FLAME, cx, floor_y);
+      }
     } else {
       e->index = FLAME_OFF;
       e->timer = GAME_FLAME_OFF;
@@ -1351,8 +1361,10 @@ static void update_shot(Game *game, Entity *e) {
   float step = e->vx * GAME_DT;
   if (box_hits_tiles(game, e->x + step, e->y, e->w, e->h, false)) {
     e->alive = false;
-    emit(game, EVENT_SHOT_BREAK, e->dir > 0 ? e->x + e->w : e->x,
-         e->y + e->h / 2);
+    float front = e->dir > 0 ? e->x + e->w : e->x;
+    if (in_earshot(game, front, e->y)) {
+      emit(game, EVENT_SHOT_BREAK, front, e->y + e->h / 2);
+    }
     return;
   }
   e->x += step;
@@ -1494,12 +1506,6 @@ static void update_diver(Game *game, Entity *e) {
     break;
   }
   }
-}
-
-/* Whether the player is near enough to hear something at (x, y). */
-static bool in_earshot(const Game *game, float x, float y) {
-  const Player *p = &game->player;
-  return fabsf(p->x - x) < HEAR_RANGE && fabsf(p->y - y) < HEAR_RANGE;
 }
 
 static void update_fish(Game *game, Entity *e) {
