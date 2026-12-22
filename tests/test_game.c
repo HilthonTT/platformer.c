@@ -330,6 +330,50 @@ static void test_ladder_through_floor_while_holding_sideways(void) {
   EXPECT(fabsf(feet() - (float)TILE_SIZE) < 0.01f);
 }
 
+/* Climbs partway up a ladder that has a wall right beside it. */
+static void climb_ladder_by_wall(void) {
+  load("---\n"
+       "\n\n\n\n"
+       "   H#\n"
+       "   H#\n"
+       "   H#\n"
+       "   H#\n"
+       "   H#\n"
+       "   H#\n"
+       "   H#\n"
+       "   H#\n"
+       " P H# D\n"
+       "#######\n");
+  run(NONE, 30);
+  for (int i = 0; i < 200 && game.player.x < 3 * TILE_SIZE + 2; i++) {
+    run(RIGHT, 1);
+  }
+  run(UP, 60);
+  EXPECT(game.player.climbing);
+  seen = 0;
+}
+
+/* Up still held must not grab the ladder again before the jump is over. */
+static void test_ladder_jump_while_holding_up(void) {
+  climb_ladder_by_wall();
+  GameInput up_jump = {.up = true, .jump = true};
+  run(up_jump, 20);
+  EXPECT(saw(EVENT_JUMP));
+  EXPECT(!game.player.climbing);
+  /* At the top of the jump it does. */
+  run(up_jump, 25);
+  EXPECT(game.player.climbing);
+}
+
+/* One press is one jump: it must not also push off the wall. */
+static void test_ladder_jump_toward_a_wall_is_one_jump(void) {
+  climb_ladder_by_wall();
+  GameInput right_jump = {.right = true, .jump = true};
+  run(right_jump, 30);
+  EXPECT(saw(EVENT_JUMP));
+  EXPECT(!saw(EVENT_WALL_JUMP));
+}
+
 static void test_moving_platform_carries(void) {
   load("---\n"
        "  P      \n"
@@ -1352,6 +1396,8 @@ int main(void) {
   RUN_TEST(test_one_way_platform);
   RUN_TEST(test_ladder_climb);
   RUN_TEST(test_ladder_through_floor_while_holding_sideways);
+  RUN_TEST(test_ladder_jump_while_holding_up);
+  RUN_TEST(test_ladder_jump_toward_a_wall_is_one_jump);
   RUN_TEST(test_moving_platform_carries);
   RUN_TEST(test_rising_platform_stops_below_the_ceiling);
   RUN_TEST(test_water_slows_falling);

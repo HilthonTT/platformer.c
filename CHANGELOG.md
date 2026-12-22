@@ -5,6 +5,12 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 
 ## [Unreleased]
 
+### Fixed
+
+- Jumping off a ladder works while up is held, instead of grabbing the
+  ladder again at once. The same press no longer also pushes off a wall
+  beside the ladder.
+
 ## [1.2.0] - 2026-12-10
 
 ### Added

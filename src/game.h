@@ -182,6 +182,9 @@ typedef struct {
   int hp;
   bool on_ground;
   bool climbing;
+  /* Set by a jump off a ladder until it stops rising or up is let go:
+     holding up does not grab the ladder again before then. */
+  bool ladder_jump;
   bool in_water;
   /* Index of the moving platform the player stands on, or -1. */
   int platform;

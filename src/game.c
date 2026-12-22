@@ -428,6 +428,7 @@ static void place_player(Game *game) {
   p->hp = GAME_MAX_HP;
   p->on_ground = false;
   p->climbing = false;
+  p->ladder_jump = false;
   p->in_water = false;
   p->platform = -1;
   p->coyote = 0;
@@ -705,9 +706,10 @@ static void wall_jump(Game *game) {
   emit(game, EVENT_WALL_JUMP, side > 0 ? p->x + PW : p->x, p->y + PH / 2);
 }
 
-/* Returns true while the player is on a ladder and handled by it. */
+/* Returns true while the player is on a ladder and handled by it. Clears
+   jump_pressed if the press was spent on jumping off. */
 static bool update_climbing(Game *game, const GameInput *input,
-                            bool jump_pressed) {
+                            bool *jump_pressed) {
   Player *p = &game->player;
   int cx = tile_of(p->x + PW / 2);
   int cy = tile_of(p->y + PH / 2);
@@ -717,8 +719,13 @@ static bool update_climbing(Game *game, const GameInput *input,
   bool ladder_below =
       game_tile(game, cx, tile_of(p->y + PH + 1)) == TILE_LADDER;
 
+  if (!input->up || p->vy >= 0) {
+    p->ladder_jump = false;
+  }
+
   if (!p->climbing) {
-    bool grab_up = input->up && game_tile(game, cx, cy) == TILE_LADDER;
+    bool grab_up = input->up && !p->ladder_jump &&
+                   game_tile(game, cx, cy) == TILE_LADDER;
     bool grab_down = input->down && p->on_ground && ladder_below;
     if (!grab_up && !grab_down) {
       return false;
@@ -733,8 +740,10 @@ static bool update_climbing(Game *game, const GameInput *input,
     return false;
   }
 
-  if (jump_pressed) {
+  if (*jump_pressed) {
+    *jump_pressed = false;
     p->climbing = false;
+    p->ladder_jump = true;
     start_jump(game, JUMP_SPEED * 0.85f);
     return false;
   }
@@ -796,7 +805,7 @@ static void update_player(Game *game, const GameInput *input) {
     emit(game, EVENT_SPLASH, p->x + PW / 2, p->y + PH);
   }
 
-  if (update_climbing(game, input, jump_pressed)) {
+  if (update_climbing(game, input, &jump_pressed)) {
     p->walk_time = 0;
     p->wall_jumped = 0;
     p->wall_coyote = 0;
