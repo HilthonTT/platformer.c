@@ -5,6 +5,10 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 
 ## [Unreleased]
 
+### Added
+
+- The game pauses when its window loses focus.
+
 ### Changed
 
 - A jump that only just clips the corner of a block overhead slips round it

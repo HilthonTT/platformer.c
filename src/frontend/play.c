@@ -684,7 +684,7 @@ void play_update(App *app) {
   } else if (app->game.status == GAME_WON || app->game.status == GAME_OVER) {
     /* The run is recorded when the results appear; pausing or restarting
        before then would lose it. */
-  } else if (input_pressed(ACTION_PAUSE)) {
+  } else if (input_pressed(ACTION_PAUSE) || app->focus_lost) {
     ps->overlay = OVERLAY_PAUSE;
     ps->cursor = 0;
     assets_play(&app->assets, SFX_PAUSE);

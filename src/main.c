@@ -584,6 +584,13 @@ static void frame(App *a, bool capturing) {
 
   handle_drops(a);
 
+#ifndef PLATFORMER_CAPTURE
+  /* Not in capture builds, whose scripts play on whatever has focus. */
+  bool focused = IsWindowFocused();
+  a->focus_lost = a->focused && !focused;
+  a->focused = focused;
+#endif
+
   if (a->screen == SCREEN_PLAY) {
     play_update(a);
   } else if (a->screen == SCREEN_EDITOR) {

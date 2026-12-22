@@ -110,6 +110,10 @@ typedef struct {
   float time;
   /* Seconds since the last frame, capped so a stall does not jump ahead. */
   float dt;
+  /* Whether the window has the keyboard, and whether it lost it on this
+     frame. */
+  bool focused;
+  bool focus_lost;
 
   RenderTexture2D canvas;
   int view_width;
