@@ -666,6 +666,9 @@ static void update_overlay(App *app) {
              (input_pressed(ACTION_BACK) || input_pressed(ACTION_PAUSE))) {
     assets_play(&app->assets, SFX_RESUME);
     ps->overlay = OVERLAY_NONE;
+  } else if (input_pressed(ACTION_RESTART)) {
+    /* As in play: straight into another try. */
+    apply_choice(app, CHOICE_RESTART);
   }
 }
 

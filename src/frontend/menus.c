@@ -267,8 +267,13 @@ static void update_levels(App *app) {
   if (input_pressed(ACTION_UP) && *cursor >= columns) {
     *cursor -= columns;
   }
-  if (input_pressed(ACTION_DOWN) && *cursor + columns < count) {
-    *cursor += columns;
+  if (input_pressed(ACTION_DOWN)) {
+    if (*cursor + columns < count) {
+      *cursor += columns;
+    } else if (*cursor / columns < (count - 1) / columns) {
+      /* The last row is short: go to its end. */
+      *cursor = count - 1;
+    }
   }
   if (*cursor != before) {
     assets_play(&app->assets, SFX_MOVE);

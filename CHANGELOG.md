@@ -8,6 +8,9 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 ### Added
 
 - The game pauses when its window loses focus.
+- The restart key also works from the pause menu, the results and game
+  over, for another try at a medal without going through the menu.
+- Down on the level select reaches a short last row from every column.
 
 ### Changed
 
