@@ -14,6 +14,9 @@ static const float GRAVITY = 950.0f;
 static const float JUMP_SPEED = 340.0f;
 static const float JUMP_CUT = 0.45f;
 static const float MAX_FALL = 400.0f;
+/* A rising player whose head clips a corner by up to this much is moved
+   round it. */
+static const float CORNER_SLIP = 4.0f;
 static const float COYOTE_TIME = 0.1f;
 static const float JUMP_BUFFER = 0.12f;
 static const float SPRING_SPEED = 540.0f;
@@ -558,6 +561,33 @@ static void hit_box(Game *game, int tx, int ty) {
   emit(game, EVENT_BOX, ((float)tx + 0.5f) * T, (float)ty * T);
 }
 
+/* Moves a rising player sideways round the corner of a tile that only the
+   edge of their head clips, rather than stopping the jump. left and right
+   are the columns they are in, and ty the row their head is in. */
+static void slip_round_corner(Game *game, int left, int right, int ty) {
+  Player *p = &game->player;
+  Tile over_left = game_tile(game, left, ty);
+  Tile over_right = game_tile(game, right, ty);
+  if (left == right || tile_is_solid(over_left) == tile_is_solid(over_right)) {
+    return;
+  }
+
+  bool hit_left = tile_is_solid(over_left);
+  Tile hit = hit_left ? over_left : over_right;
+  /* These are there to be hit. */
+  if (hit == TILE_BOX || hit == TILE_BOX_HEART ||
+      (hit == TILE_LOCK && game->keys > 0)) {
+    return;
+  }
+
+  float edge = (float)right * T;
+  float x = hit_left ? edge : edge - PW;
+  if (fabsf(x - p->x) <= CORNER_SLIP &&
+      !box_hits_tiles(game, x, p->y, PW, PH, false)) {
+    p->x = x;
+  }
+}
+
 /* Moves the player vertically. Returns true if they landed on something. */
 static bool move_player_y(Game *game, float dy, bool drop_through) {
   Player *p = &game->player;
@@ -569,6 +599,9 @@ static bool move_player_y(Game *game, float dy, bool drop_through) {
 
   if (dy < 0) {
     int ty = tile_of(p->y);
+    slip_round_corner(game, left, right, ty);
+    left = tile_of(p->x);
+    right = tile_of(p->x + PW - EDGE);
     bool bumped = false;
     for (int tx = left; tx <= right; tx++) {
       if (blocks_player(game, tx, ty)) {

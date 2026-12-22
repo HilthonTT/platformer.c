@@ -95,6 +95,43 @@ static void test_jump_height_depends_on_hold(void) {
   EXPECT(saw(EVENT_JUMP));
 }
 
+/* Jumps up beside a tile overhead that the player's head overlaps by
+   overlap pixels. Returns how high the top of their head got. */
+static float jump_past_corner(const char *map, float overlap) {
+  load(map);
+  game.player.x = (float)(3 * TILE_SIZE - PLAYER_WIDTH) + overlap;
+  run(NONE, 10);
+  float best = game.player.y;
+  for (int i = 0; i < 60; i++) {
+    run(JUMP, 1);
+    best = fminf(best, game.player.y);
+  }
+  return best;
+}
+
+static void test_head_slips_round_a_corner(void) {
+  const char *block = "---\n"
+                      "\n\n\n"
+                      "   B\n"
+                      "\n"
+                      "P    D\n"
+                      "######\n";
+  const char *box = "---\n"
+                    "\n\n\n"
+                    "   ?\n"
+                    "\n"
+                    "P    D\n"
+                    "######\n";
+  float underside = 4 * TILE_SIZE;
+  EXPECT(jump_past_corner(block, 3) < underside - TILE_SIZE);
+  EXPECT(fabsf(game.player.x + (float)PLAYER_WIDTH - 3 * TILE_SIZE) < 0.01f);
+  /* More than a corner is a ceiling. */
+  EXPECT(jump_past_corner(block, 8) >= underside);
+  /* A box is there to be hit. */
+  EXPECT(jump_past_corner(box, 3) >= underside);
+  EXPECT(saw(EVENT_BOX));
+}
+
 static void test_coyote_time_and_buffer(void) {
   load("---\n"
        "\n\n\n\n"
@@ -1431,6 +1468,7 @@ int main(void) {
   RUN_TEST(test_falls_and_lands);
   RUN_TEST(test_walks_until_a_wall);
   RUN_TEST(test_jump_height_depends_on_hold);
+  RUN_TEST(test_head_slips_round_a_corner);
   RUN_TEST(test_coyote_time_and_buffer);
   RUN_TEST(test_collects_coins_and_gems);
   RUN_TEST(test_reaching_the_door_wins);

@@ -5,6 +5,11 @@ on the [releases page](https://github.com/HilthonTT/platformer.c/releases).
 
 ## [Unreleased]
 
+### Changed
+
+- A jump that only just clips the corner of a block overhead slips round it
+  instead of stopping dead. Coin boxes are still hit from their edges.
+
 ### Fixed
 
 - Jumping off a ladder works while up is held, instead of grabbing the
